@@ -62,13 +62,13 @@ partition isolation, public counters, and that demo sends no email and makes
 no Stripe call). Shared stubs live in `test/server-harness.js`.
 
 Public pricing copy: free while the network grows; membership will move to
-$25/month with advance email notice, and the first 100 members lock in $25 for
-life. Billing is off. Pricing is flat $25/month: when billing is switched on,
-each member gets a 14-day trial (from join or from `billingStartedAt`,
-whichever is later), then $25/month. Founding members (first 100 by join
-order) are charged `STRIPE_PRICE_FOUNDING` and keep it for life; everyone else
-`STRIPE_PRICE_STANDARD` (also $25). Defaults: `PM_PRICE_FOUNDING` /
-`PM_PRICE_STANDARD` = 25.
+$25/month with advance email notice. Billing is off. Pricing is one flat
+published price for every member — no founding tier, no rate locks: when
+billing is switched on, each member gets a 14-day trial (from join or from
+`billingStartedAt`, whichever is later), then $25/month, charged at
+`STRIPE_PRICE_STANDARD` (legacy fallbacks: `STRIPE_PRICE_MEMBERSHIP`,
+`STRIPE_PRICE_FOUNDING`). Default: `PM_PRICE_STANDARD` = 25. The first 100
+members get a "Founding" badge only — it carries no price difference.
 
 ## Demo mode (audit/testing workspace)
 
@@ -131,6 +131,6 @@ Restore (replaces only the lists you name; take a fresh backup first):
 2. Render Postgres → `DATABASE_URL`.
 3. Env: `SESSION_SECRET`, `ACCESS_ADMIN`, `BASE_URL`, optional
    `RESEND_API_KEY`, `STRIPE_SECRET_KEY` / price IDs,
-   `STRIPE_PRICE_FOUNDING`, `STRIPE_PRICE_STANDARD`, `STRIPE_WEBHOOK_SECRET`,
+   `STRIPE_PRICE_STANDARD`, `STRIPE_WEBHOOK_SECRET`,
    optional `DEMO_ACCESS_CODE` (demo link code) and `DEMO_MODE=off`,
    optional `AI_FEATURES=on` and the cost caps above.

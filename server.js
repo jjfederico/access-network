@@ -285,7 +285,7 @@ const pmSendEmail = (to, subject, body) =>
 // Richer member email: a headline, one or more paragraphs, an optional CTA button,
 // and an optional signature line. Dynamic values in paras/heading/sign must be
 // escaped by the caller (they are inserted as HTML). Used for the lifecycle emails
-// people actually read — request received, approval, founding welcome.
+// people actually read — request received, approval, welcome.
 function pmRich(o) {
   o = o || {};
   const H = o.heading ? '<div style="font-size:19px;font-weight:700;color:#14171d;margin:0 0 14px">' + o.heading + '</div>' : '';
@@ -404,7 +404,7 @@ function pmThreadKey(a, b, listingId) {
 }
 function pmIsAdmin(req) { return req.user && req.user.role === 'owner'; }
 // The one definition of "a member" for every count and list: homepage counter,
-// founding spots, admin directory, billing counts, license-check list. Excludes
+// admin directory, billing counts, license-check list. Excludes
 // sample/demo data, admins, removed members, and accounts the owner marks as
 // test accounts.
 function pmCountedMember(p) {
@@ -1876,7 +1876,7 @@ app.post('/api/pm/request', rateLimit('signup', 6, 10 * 60 * 1000), async (req, 
     const profs = await pmLoad('pm_profiles');
     const pIdx = profs.findIndex(p => p && _lc(p.email) === email);
     const priorMembers = profs.filter(p => p && !p.sample && p.status === 'approved' && !p.deactivated && _lc(p.email) !== email).length;
-    const founding = compliance.foundingForJoinOrder(priorMembers);
+    const memberNo = priorMembers + 1;
     const billingOn = !!(await pmSettings()).billingOn;
     const crit = compliance.admissionCriteria({ license, brokerage, state: 'MA', attest: b.attest === true, billingOn });
     const applicant = { email, name, license, brokerage, phone };
@@ -1896,7 +1896,7 @@ app.post('/api/pm/request', rateLimit('signup', 6, 10 * 60 * 1000), async (req, 
       profs[pIdx] = Object.assign({}, cur, { name: name || cur.name, phone: phone || cur.phone, license: license || cur.license, brokerage: brokerage || cur.brokerage, markets: S(b.markets, 200) || cur.markets, focus: pmFocus(b.focus) || cur.focus, state: 'MA', attestation, marketingOptIn: (b.marketingOptIn !== false), marketingConsentAt: (b.marketingOptIn !== false ? now : (cur.marketingConsentAt || '')), updatedAt: now, status: 'approved', approvedAt: cur.approvedAt || now, deactivated: false, deactivatedAt: '', cancelledSelf: false, denialCause: '' });
     } else {
       await pmLogAdmission({ source: 'signup', applicant, criteria: crit.checks, licenseVerification: licenseCheck, decision: 'admit', cause: '', decidedBy: 'automatic' });
-      profs.push({ email, name, phone, license, brokerage, markets: S(b.markets, 200), focus: pmFocus(b.focus), state: 'MA', status: 'approved', approvedAt: now, attestation, foundingRate: founding.founder, memberNo: founding.memberNo, marketingOptIn: b.marketingOptIn !== false, marketingConsentAt: b.marketingOptIn !== false ? now : '', createdAt: now, updatedAt: now });
+      profs.push({ email, name, phone, license, brokerage, markets: S(b.markets, 200), focus: pmFocus(b.focus), state: 'MA', status: 'approved', approvedAt: now, attestation, memberNo, marketingOptIn: b.marketingOptIn !== false, marketingConsentAt: b.marketingOptIn !== false ? now : '', createdAt: now, updatedAt: now });
     }
     // Credit the referrer (if any), now that the member is in.
     try {
@@ -2064,7 +2064,7 @@ app.post('/api/pm/admin/request/decide', ensureAuth, pmGate, async (req, res) =>
         heading: 'Welcome to AXESS',
         paras: [
           'You meet the published membership criteria, so your AXESS membership is active.',
-          'Free while the network grows. Membership will move to $25/month — you’ll get advance notice by email before any charge, and the first 100 members lock in $25 for life.'
+          'Free while the network grows. Membership will move to $25/month — you’ll get advance notice by email before any charge.'
         ],
         cta: { label: 'Sign in to AXESS', url: PM_BASE + '/app.html' }
       }); } catch (e) {}
@@ -2107,7 +2107,7 @@ app.get('/api/pm/referral', ensureAuth, pmGate, async (req, res) => {
 });
 
 // ── public marketing stats + teaser (no auth) ─────────────────────────────────
-// One live source for the homepage: the member counter, founding spots left,
+// One live source for the homepage: the member counter,
 // live-deal count/volume, and the teaser cards are all computed from the same
 // snapshot. Real data only — sample (seeded) and demo records never count.
 const pmIsLiveListing = (l, now) => l && !l.sample && !l.is_demo && pmAuthorized(l) && (l.status || 'active') === 'active' && !(l.expiresAt && new Date(l.expiresAt) < now);
@@ -2116,8 +2116,6 @@ async function pmPublicSnapshot() {
   const now = new Date();
   const live = listings.filter(l => pmIsLiveListing(l, now));
   const members = profs.filter(pmCountedMember);
-  const foundingCap = compliance.FOUNDING_CAP;
-  const foundingTaken = Math.min(foundingCap, members.filter(p => p.foundingRate).length);
   // Teaser cards: only broadly-shared live deals (never private/matched-only).
   const cards = live.filter(l => (l.dist || 'broad') === 'broad')
     .map(l => ({ type: l.propType || '', area: l.area || l.city || '', price: pmNum(l.price) ? pmMoneyShort(l.price) : '', value: pmNum(l.price) }))
@@ -2125,7 +2123,7 @@ async function pmPublicSnapshot() {
   return {
     liveDeals: live.length, volume: Math.round(live.reduce((a, l) => a + pmNum(l.price), 0)), members: members.length,
     clientNeeds: boxes.filter(b => b && !b.sample && !b.is_demo).length, dealsPosted: listings.filter(l => l && !l.sample && !l.is_demo).length,
-    foundingCap, foundingLeft: Math.max(0, foundingCap - foundingTaken), foundingFull: foundingTaken >= foundingCap, cards
+    cards
   };
 }
 app.get('/api/pm/stats', async (req, res) => {
@@ -2349,32 +2347,30 @@ if (process.env.STRIPE_SECRET_KEY) {
 }
 // AXESS charges a flat membership subscription only — no per-listing or
 // per-deal charges of any kind (renewing a listing is always free).
-// Membership pricing. Founding members (first 100) pay the founding rate for life;
-// everyone after pays the standard rate. Set the two Stripe recurring Price IDs
-// (STRIPE_PRICE_FOUNDING / STRIPE_PRICE_STANDARD) when you're ready to charge.
-// STRIPE_PRICE_MEMBERSHIP is a legacy single-price fallback.
+// Membership pricing: one flat published price for every member — no founding
+// tier and no rate locks. Set STRIPE_PRICE_STANDARD when you're ready to charge.
+// STRIPE_PRICE_MEMBERSHIP / STRIPE_PRICE_FOUNDING are legacy fallbacks only.
 const STRIPE_PRICE_MEMBERSHIP = process.env.STRIPE_PRICE_MEMBERSHIP || '';
 const STRIPE_PRICE_FOUNDING = process.env.STRIPE_PRICE_FOUNDING || '';
 const STRIPE_PRICE_STANDARD = process.env.STRIPE_PRICE_STANDARD || '';
-const MEMBERSHIP_FOUNDING = Number(process.env.PM_PRICE_FOUNDING || 25); // dollars/mo
-const MEMBERSHIP_STANDARD = Number(process.env.PM_PRICE_STANDARD || 25); // dollars/mo — flat; founding members' rate is locked for life
+const MEMBERSHIP_STANDARD = Number(process.env.PM_PRICE_STANDARD || 25); // dollars/mo — flat, the same for every member
 // Billing is OFF until the owner switches it on — nobody is charged before
 // then. The flag lives in pm_settings so the owner can toggle it
 // from the admin panel without a redeploy.
 async function pmSettings() { const l = await pmLoad('pm_settings'); return (l && l[0]) || {}; }
 async function pmSaveSettings(s) { await pmSave('pm_settings', [s]); }
-function priceIdForMember(me) { return (me && me.foundingRate ? STRIPE_PRICE_FOUNDING : STRIPE_PRICE_STANDARD) || STRIPE_PRICE_MEMBERSHIP; }
+const STRIPE_PRICE_FLAT = STRIPE_PRICE_STANDARD || STRIPE_PRICE_MEMBERSHIP || STRIPE_PRICE_FOUNDING;
+function priceIdForMember() { return STRIPE_PRICE_FLAT; }
 app.get('/api/pm/pay/status', ensureAuth, pmGate, async (req, res) => {
   try {
     const settings = await pmSettings();
     const profs = await pmLoad('pm_profiles');
     const me = profs.find(p => p && _lc(p.email) === pmEmail(req.user)) || {};
-    const founder = !!me.foundingRate;
-    const monthly = founder ? MEMBERSHIP_FOUNDING : MEMBERSHIP_STANDARD;
+    const monthly = MEMBERSHIP_STANDARD;
     const membershipConfigured = !!(stripe && priceIdForMember(me));
     const trialEndsAt = compliance.trialEndsAt(me.approvedAt || me.createdAt, settings.billingStartedAt);
     const trialDaysLeft = trialEndsAt ? Math.max(0, Math.ceil((new Date(trialEndsAt) - Date.now()) / 864e5)) : null;
-    res.json({ ok: true, enabled: !!stripe, membership: membershipConfigured, billingOn: !!settings.billingOn, trialDays: compliance.TRIAL_DAYS, trialEndsAt, trialDaysLeft, subStatus: me.subStatus || '', cancelAt: me.cancelAt || '', canManage: !!(stripe && me.stripeCustomer), founder, monthly, memberNo: me.memberNo || null, paid: !!me.paid, prices: { founding: MEMBERSHIP_FOUNDING, standard: MEMBERSHIP_STANDARD } });
+    res.json({ ok: true, enabled: !!stripe, membership: membershipConfigured, billingOn: !!settings.billingOn, trialDays: compliance.TRIAL_DAYS, trialEndsAt, trialDaysLeft, subStatus: me.subStatus || '', cancelAt: me.cancelAt || '', canManage: !!(stripe && me.stripeCustomer), monthly, memberNo: me.memberNo || null, paid: !!me.paid });
   } catch (e) { pmFail(res, e); }
 });
 // Owner: switch membership billing on/off. Off = nobody charged. The first time
@@ -2382,8 +2378,7 @@ app.get('/api/pm/pay/status', ensureAuth, pmGate, async (req, res) => {
 function pmBillingReady() {
   const missing = [];
   if (!stripe) missing.push('STRIPE_SECRET_KEY');
-  if (!(STRIPE_PRICE_FOUNDING || STRIPE_PRICE_MEMBERSHIP)) missing.push('STRIPE_PRICE_FOUNDING');
-  if (!(STRIPE_PRICE_STANDARD || STRIPE_PRICE_MEMBERSHIP)) missing.push('STRIPE_PRICE_STANDARD');
+  if (!STRIPE_PRICE_FLAT) missing.push('STRIPE_PRICE_STANDARD');
   if (!process.env.STRIPE_WEBHOOK_SECRET) missing.push('STRIPE_WEBHOOK_SECRET');
   return { ready: !missing.length, missing };
 }
@@ -2423,7 +2418,7 @@ app.post('/api/pm/admin/billing', ensureAuth, pmGate, async (req, res) => {
           await pmSendRich(p.email, 'AXESS · membership billing begins', {
             heading: 'Your 14-day free trial has started',
             paras: ['AXESS membership billing has begun. Your 14-day free trial runs through <b>' + _emailEsc(new Date(end).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })) + '</b>. Nothing is charged before then.',
-              'After your trial, your membership is <b>$' + (p.foundingRate ? MEMBERSHIP_FOUNDING + '/month — your founding rate, locked in for life' : MEMBERSHIP_STANDARD + '/month') + '</b>. It’s a flat subscription; AXESS never charges per listing or per deal.',
+              'After your trial, your membership is <b>$' + MEMBERSHIP_STANDARD + '/month</b>, the same for every member. It’s a flat subscription; AXESS never charges per listing or per deal.',
               'To keep your membership, open AXESS → Membership &amp; billing and start your membership any time during the trial. If you’d rather not continue, you don’t need to do anything — you won’t be charged.'],
             cta: { label: 'Membership & billing', url: PM_BASE + '/app.html?billing=1' }
           });
@@ -2511,7 +2506,7 @@ async function pmTrialReminders() {
       try {
         const okSend = await pmSendRich(p.email, 'AXESS · your free trial ends soon', {
           heading: 'Your free trial ends in ' + Math.ceil(days) + ' day' + (Math.ceil(days) === 1 ? '' : 's'),
-          paras: ['Your AXESS free trial ends on <b>' + _emailEsc(new Date(end).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/New_York' })) + '</b>. To keep your membership, start it now — <b>$' + (p.foundingRate ? MEMBERSHIP_FOUNDING + '/month, your founding rate for life' : MEMBERSHIP_STANDARD + '/month') + '</b>, flat, cancel anytime.'],
+          paras: ['Your AXESS free trial ends on <b>' + _emailEsc(new Date(end).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/New_York' })) + '</b>. To keep your membership, start it now — <b>$' + MEMBERSHIP_STANDARD + '/month</b>, flat, cancel anytime.'],
           cta: { label: 'Start my membership', url: PM_BASE + '/app.html?billing=1' }
         });
         // Only mark it done if it actually went out (a capped/failed send retries next run).
@@ -2538,14 +2533,13 @@ app.post('/api/pm/checkout', ensureAuth, pmGate, async (req, res) => {
       if (!settings.billingOn && !ownerTest) return res.status(409).json({ ok: false, error: 'billing_off', message: 'Billing hasn\'t started yet — nothing is charged until it does.' });
       const profs = await pmLoad('pm_profiles');
       const me = profs.find(p => p && _lc(p.email) === pmEmail(req.user)) || {};
-      const priceId = ownerTest ? (STRIPE_PRICE_FOUNDING || STRIPE_PRICE_MEMBERSHIP) : priceIdForMember(me);
+      const priceId = priceIdForMember();
       if (!priceId) return res.status(503).json({ ok: false, error: 'no_membership_price' });
-      const tier = me.foundingRate ? 'founding' : 'standard';
       const trialEnd = compliance.trialEndsAt(me.approvedAt || me.createdAt, settings.billingStartedAt);
       // Stripe needs a trial end at least 48h out; inside that window the trial is effectively over.
       const trialSec = trialEnd ? Math.floor(new Date(trialEnd).getTime() / 1000) : 0;
       const subData = trialSec > Date.now() / 1000 + 48 * 3600 ? { subscription_data: { trial_end: trialSec } } : {};
-      const session = await stripe.checkout.sessions.create(Object.assign({ mode: 'subscription', payment_method_types: ['card'], line_items: [{ price: priceId, quantity: 1 }], customer_email: pmEmail(req.user), metadata: { kind: 'membership', email: pmEmail(req.user), tier }, success_url: PM_BASE + '/app.html?paid={CHECKOUT_SESSION_ID}', cancel_url: PM_BASE + '/app.html' }, subData));
+      const session = await stripe.checkout.sessions.create(Object.assign({ mode: 'subscription', payment_method_types: ['card'], line_items: [{ price: priceId, quantity: 1 }], customer_email: pmEmail(req.user), metadata: { kind: 'membership', email: pmEmail(req.user), tier: 'standard' }, success_url: PM_BASE + '/app.html?paid={CHECKOUT_SESSION_ID}', cancel_url: PM_BASE + '/app.html' }, subData));
       return res.json({ ok: true, url: session.url });
     }
     res.status(400).json({ ok: false, error: 'bad_kind' });
@@ -2664,7 +2658,7 @@ app.get('/api/pm/ops/status', async (req, res) => {
     res.json({ ok: true, at: new Date().toISOString(),
       backup: { enabled: R2_ENABLED, lastBackupAt: s.lastBackupAt || '', hoursSinceBackup, lastBackupBytes: s.lastBackupBytes || 0, lastBackupLists: s.lastBackupLists || 0, lastBackupError: s.lastBackupError || '', fresh: hoursSinceBackup != null && hoursSinceBackup <= 26 },
       billing: { billingOn: !!s.billingOn, billingStartedAt: s.billingStartedAt || '' },
-      numbers: { members: snap.members, directory: profs.filter(pmCountedMember).length, foundingLeft: snap.foundingLeft, foundingCap: snap.foundingCap, liveDeals: snap.liveDeals, volume: snap.volume, teaserCards: snap.cards.length },
+      numbers: { members: snap.members, directory: profs.filter(pmCountedMember).length, liveDeals: snap.liveDeals, volume: snap.volume, teaserCards: snap.cards.length },
       csp: { enforced: !process.env.CSP_REPORT_ONLY, reportsSinceRestart: _cspReports.length },
       demoMode: demo.enabled(), staging: STAGING });
   } catch (e) { pmFail(res, e); }
