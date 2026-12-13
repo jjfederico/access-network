@@ -11,7 +11,7 @@ const me = { email: 'agent@example.com', role: 'member', status: 'approved' };
 
 (async () => {
   store.pm_profiles = [{ email: me.email, status: 'approved', brokerage: 'Example Realty', approvedAt: new Date().toISOString() }];
-  const listing = notes => ({ city: 'Boston', area: 'South Boston', propType: 'Multifamily', price: '1000000', state: 'MA', dist: 'broad', notes, sellerForm: { name: 'f.pdf', url: PDF } });
+  const listing = notes => ({ city: 'Boston', area: 'South Boston', propType: 'Multifamily', price: '1000000', state: 'MA', dist: 'broad', notes, mlsPinAck: 'not_participant', sellerForm: { name: 'f.pdf', url: PDF } });
 
   let r = await call('post', '/api/pm/listing', listing('Three-family, no Section 8, great for a young couple.'), me);
   assert.strictEqual(r.status, 400);

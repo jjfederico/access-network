@@ -36,8 +36,8 @@ Admissions log tab.
 ## Seller authorization
 
 A listing is live (feed, detail, intros, alerts, digest, teaser, stats) only
-with the seller's authorization on file — the seller-signed Non-MLS /
-delayed-listing form or a recorded consent (`compliance.listingAuthorized`). Every path that can set a listing active —
+with the seller's authorization on file — the seller-signed Non-MLS
+Listing Form or a recorded consent (`compliance.listingAuthorized`). Every path that can set a listing active —
 post, edit, relist, renew, undo-MLS, undo-closed, paid renew — enforces it.
 Owner-loaded sample data (`sample: true`) is exempt. A newly submitted form is
 validated after sanitizing (`compliance.cleanSellerForm`): it must be an upload

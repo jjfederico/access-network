@@ -106,7 +106,7 @@ const notFound = p => p.then(r => assert.fail('expected the route to fall throug
 
   // ── full flow inside demo: post with placeholder form, need, intro, unlock, message
   const sentBefore = sent.length;
-  r = await call('post', '/api/pm/listing', { city: 'Quincy', area: 'DEMO · Wollaston', price: '650000', propType: 'Condo', notes: 'DEMO test post', sellerForm: demo.PLACEHOLDER_FORM }, D(2), { demo: DC(2) });
+  r = await call('post', '/api/pm/listing', { city: 'Quincy', area: 'DEMO · Wollaston', price: '650000', propType: 'Condo', notes: 'DEMO test post', mlsPinAck: 'filed', sellerForm: demo.PLACEHOLDER_FORM }, D(2), { demo: DC(2) });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   assert.strictEqual(store['demo:pm_listings'].length, 7);
   assert.strictEqual(store.pm_listings.length, 1, 'demo post did not reach real listings');

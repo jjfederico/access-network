@@ -917,7 +917,7 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
     <div class="f full" id="authWrap"><label>Seller authorization <span class="hint">— required to go live · signed form or recorded consent</span></label>
       <div id="sAuthOnFile" style="font-size:12.5px;color:var(--acc2);margin:2px 0 6px"></div>
       <div class="distbtns" id="authBtns" role="radiogroup" aria-label="Seller authorization">
-        <button type="button" class="distbtn" data-a="upload" role="radio" aria-checked="false" onclick="setAuthMode('upload')"><b>Upload a signed form</b><span>Seller-signed Non-MLS or delayed-listing form · PDF or image</span></button>
+        <button type="button" class="distbtn" data-a="upload" role="radio" aria-checked="false" onclick="setAuthMode('upload')"><b>Upload a signed form</b><span>Seller-signed Non-MLS Listing Form · PDF or image</span></button>
         <button type="button" class="distbtn" data-a="owner" role="radio" aria-checked="false" onclick="setAuthMode('owner')"><b>Sign in AXESS now</b><span>You own the property — record your consent here</span></button>
         <button type="button" class="distbtn" data-a="link" role="radio" aria-checked="false" onclick="setAuthMode('link')"><b>Email the seller a consent link</b><span>You represent the seller — they consent from their phone, no account</span></button>
       </div>
@@ -936,6 +936,11 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
         <div class="cgrid"><div><label for="cSellerName" style="font-size:12px;color:var(--mut)">Seller’s name</label><input id="cSellerName" autocomplete="off" placeholder="Seller’s full name"></div><div><label for="cSellerEmail" style="font-size:12px;color:var(--mut)">Seller’s email</label><input id="cSellerEmail" type="email" autocomplete="off" placeholder="seller@email.com"></div></div>
         <div style="font-size:12px;color:var(--mut);margin-top:8px;line-height:1.45">AXESS emails the seller a secure link that works once and expires in 7 days. They see the address, asking price, your name and brokerage, and the consent text — no account needed. Until they consent, this listing is <b>Awaiting seller consent</b> and not visible to anyone else. You can resend the link.</div>
       </div>
+    </div>
+    <div class="f full" id="mlsPinWrap" style="background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:11px 13px"><label>MLS PIN <span class="hint">— required to go live</span></label>
+      <label class="ck" style="align-items:flex-start;gap:9px;margin-top:6px"><input type="radio" name="sMlsPin" id="sMlsPinFiled" value="filed" style="margin-top:3px"><span style="font-size:12.5px;line-height:1.45;color:var(--tx)">I filed MLS PIN’s <b>Non-MLS Listing Form</b>, signed by the seller, within 24 hours of the listing agreement.</span></label>
+      <label class="ck" style="align-items:flex-start;gap:9px;margin-top:6px"><input type="radio" name="sMlsPin" id="sMlsPinNone" value="not_participant" style="margin-top:3px"><span style="font-size:12.5px;line-height:1.45;color:var(--tx)">I’m not an MLS PIN participant.</span></label>
+      <div style="font-size:12px;color:var(--mut);margin-top:8px;line-height:1.45">MLS PIN Rule 1.3 lets a listing stay off the MLS only if the seller signs that form and it reaches MLS PIN on time; MLS PIN can fine for a missed filing. Delayed listings (waiting to go into the MLS later) can’t be posted on AXESS. AXESS does not check MLS PIN filings — confirm with your broker.</div>
     </div>
     <div class="f full" id="mlsZoneWrap" style="display:none;background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:11px 13px">
       <label class="ck" style="align-items:flex-start;gap:9px"><input type="checkbox" id="sMlsAck" style="margin-top:3px"><span id="mlsZoneTxt" style="font-size:12.5px;line-height:1.45;color:var(--tx)">Posting a property in the Cape Cod &amp; Islands or Berkshire area on this network may count as public marketing under that area’s MLS rules. Confirm with your broker and your MLS before you post. AXESS does not determine whether a post satisfies or violates any MLS rule.</span></label>
@@ -1104,6 +1109,8 @@ var AUTH_MODE='';
 var CONSENT_TEXT=null;
 var MLS_ZONE_CITIES={cape_islands:['barnstable','hyannis','falmouth','sandwich','bourne','mashpee','yarmouth','dennis','harwich','chatham','orleans','brewster','eastham','wellfleet','truro','provincetown','cape cod','nantucket','edgartown','oak bluffs','tisbury','vineyard haven','west tisbury','chilmark','aquinnah',"martha's vineyard",'marthas vineyard','marion','wareham','gosnold'],berkshire:['pittsfield','lenox','great barrington','lee','stockbridge','williamstown','north adams','adams','dalton','sheffield','egremont','monterey','new marlborough','sandisfield','otis','becket','hinsdale','peru','washington','cheshire','lanesborough','hancock','richmond','west stockbridge','alford','tyringham','new ashford','clarksburg','florida','savoy','windsor','cummington','middlefield']};
 function mlsZoneFor(city,area,address){var loc=((city||'')+' '+(area||'')+' '+(address||'')).toLowerCase();if(!loc.trim())return '';function inList(list){return list.some(function(c){return loc.indexOf(c)>=0;});}if(inList(MLS_ZONE_CITIES.cape_islands))return 'cape_islands';if(inList(MLS_ZONE_CITIES.berkshire))return 'berkshire';return '';}
+function mlsPinVal(){var a=$('sMlsPinFiled'),b=$('sMlsPinNone');return a&&a.checked?'filed':(b&&b.checked?'not_participant':'');}
+function setMlsPin(v){var a=$('sMlsPinFiled'),b=$('sMlsPinNone');if(a)a.checked=v==='filed';if(b)b.checked=v==='not_participant';}
 function updateMlsZoneHint(){var wrap=$('mlsZoneWrap');if(!wrap)return;var zone=mlsZoneFor(($('sCity')&&$('sCity').value)||'',($('sSub')&&$('sSub').value)||'',($('sAddr')&&$('sAddr').value)||'');wrap.style.display=zone?'':'none';if(!zone&&$('sMlsAck'))$('sMlsAck').checked=false;}
 function stampBrokerage(){var el=$('sBrokerage');if(!el)return;el.value=(PROFILE&&PROFILE.brokerage)||'';}
 function initAddrAuto(){if(!MAPS_KEY)return;if(!window._pacCss){window._pacCss=1;var st=document.createElement('style');st.textContent='.pac-container{z-index:100001!important}';document.head.appendChild(st);}loadMaps(function(){document.querySelectorAll('input.gaddr').forEach(function(el){if(el._ac)return;el._ac=1;var ac=new google.maps.places.Autocomplete(el,{types:['address'],componentRestrictions:{country:'us'},fields:['formatted_address','address_components','geometry']});ac.addListener('place_changed',function(){var p=ac.getPlace();if(!p)return;if(p.formatted_address)el.value=p.formatted_address;if(el.id==='sAddr'){if(p.geometry&&p.geometry.location){SUBMIT_COORDS={lat:p.geometry.location.lat(),lng:p.geometry.location.lng()};}var c=p.address_components||[];function g(t){var x=c.find(function(a){return a.types.indexOf(t)>=0;});return x?x.long_name:'';}function gs(t){var x=c.find(function(a){return a.types.indexOf(t)>=0;});return x?x.short_name:'';}var city=g('locality')||g('sublocality')||g('postal_town');if(city&&$('sCity'))$('sCity').value=city;var nb=g('neighborhood')||g('sublocality');if(nb&&$('sSub')&&!$('sSub').value)$('sSub').value=nb;var stt=gs('administrative_area_level_1');if(stt){SUBMIT_STATE=String(stt).toUpperCase();if(SUBMIT_STATE&&SUBMIT_STATE!=='MA'){var msg=$('sMsg');if(msg)msg.textContent='AXESS listings must be in Massachusetts.';}}updateMlsZoneHint();}});});});}
@@ -1742,7 +1749,7 @@ function openDetail(id){
     '<div class="mhead"><div><h3>'+esc(d.submarket||'Pre-market deal')+(d.featured?' <span class="pill req" style="background:var(--gold);color:var(--bg)">★ Featured</span>':'')+(d.soon?' <span class="pill req" style="background:var(--acc);color:#fff">◔ Coming soon</span>':'')+'</h3><div style="color:var(--acc2);font-weight:700;font-size:12.5px;margin-top:3px">'+esc(d.type||'')+' · '+money(d.price)+'</div></div><button class="x" onclick="close_(\'mDetail\')">×</button></div>'
     +'<div class="mbody">'
       +(d.status==='closed'?'<div class="reveal" style="background:rgba(30,122,82,.08);border-color:#1E7A52"><b style="color:#1E7A52">🎉 Marked closed'+(d.closedAt?(' · '+new Date(d.closedAt).toLocaleDateString()):'')+(num(d.closePrice)?(' · '+money(d.closePrice)):'')+'.</b> Counted in the network\'s closed-deal proof. Removed from the live feed.</div>':'')
-      +(mine&&d.status==='live'&&!d.hasSellerForm&&!d.hasConsent?'<div class="reveal" style="background:var(--card);border-color:var(--bad)"><b style="color:var(--bad)">Not live — seller authorization required.</b> Other members can’t see this listing until the seller authorizes it: upload the seller-signed Non-MLS or delayed-listing form, or record the seller’s consent in AXESS. Use ✎ Edit → Seller authorization.</div>':'')
+      +(mine&&d.status==='live'&&!d.hasSellerForm&&!d.hasConsent?'<div class="reveal" style="background:var(--card);border-color:var(--bad)"><b style="color:var(--bad)">Not live — seller authorization required.</b> Other members can’t see this listing until the seller authorizes it: upload the seller-signed Non-MLS Listing Form, or record the seller’s consent in AXESS. Use ✎ Edit → Seller authorization.</div>':'')
       +((mine||ME.role==='owner')&&d.status==='awaiting'?'<div class="reveal" style="background:var(--card);border-color:var(--gold)"><b style="color:var(--gold)">⏳ Awaiting seller consent — not live.</b> Nobody else can see this listing until the seller’s consent is recorded. '+((d.authz&&d.authz.request)?'<button class="btn ghost sm" style="margin-top:6px" onclick="resendConsent(\''+d.id+'\')">Resend consent link</button>':'Use ✎ Edit → Seller authorization to email the seller a link or record consent.')+'</div>':'')
       +((mine||ME.role==='owner')&&d.sellerRevoked&&d.status!=='awaiting'?'<div class="reveal" style="background:var(--card);border-color:var(--bad)"><b style="color:var(--bad)">Seller consent revoked — taken down.</b> It can go live again only with a new seller authorization (✎ Edit → Seller authorization).</div>':'')
       +((mine||ME.role==='owner')&&(d.authz&&(d.authz.consent||d.authz.form||d.authz.request))?'<div class="drow" style="display:block;margin:0 0 12px"><span style="display:block;margin-bottom:4px">Seller authorization</span><div style="font-size:13px;line-height:1.5">'+authSummary(d,false)+'</div>'+(ME.role==='owner'&&!d.sellerRevoked&&(d.authz.form||(d.authz.consent&&!d.authz.consent.revokedAt))?'<button class="btn ghost sm" style="margin-top:6px;color:var(--bad)" onclick="adminRevokeConsent(\''+d.id+'\')">Revoke on the seller’s request</button>':'')+'</div>':'')
@@ -2039,7 +2046,7 @@ function submitDeal(){
     notes:($('sDesc').value||'').trim(),dist:$('sDist').value,status:keepStatus,
     hideAddress:$('sHideAddr').checked,comingSoon:!!($('sSoon')&&$('sSoon').checked),docs:SUBMIT_DOCS,photos:SUBMIT_PHOTOS,
     lat:(SUBMIT_COORDS?SUBMIT_COORDS.lat:''),lng:(SUBMIT_COORDS?SUBMIT_COORDS.lng:''),state:'MA',
-    sellerForm:SUBMIT_SELLER_FORM||undefined,mlsZoneAck:!!($('sMlsAck')&&$('sMlsAck').checked)};
+    sellerForm:SUBMIT_SELLER_FORM||undefined,mlsZoneAck:!!($('sMlsAck')&&$('sMlsAck').checked),mlsPinAck:mlsPinVal()||undefined};
   if(editing)body.id=EDIT_ID;
   if(!body.city){$('sMsg').textContent='Add the Massachusetts city.';return;}
   if(!body.area){$('sMsg').textContent='Add a submarket.';return;}
@@ -2059,6 +2066,7 @@ function submitDeal(){
   }else if(AUTH_MODE==='upload'&&!SUBMIT_SELLER_FORM&&!(cur&&cur.hasSellerForm)){$('sMsg').textContent='Choose the seller-signed form to upload.';return;}
   var onFile=SUBMIT_SELLER_FORM||(cur&&(cur.hasSellerForm||cur.hasConsent||cur.status==='awaiting'||(cur.authz&&cur.authz.consent&&!cur.authz.consent.revokedAt)));
   if(keepStatus==='active'&&!body.consent&&!onFile){$('sMsg').textContent='Choose how the seller authorizes this listing: upload the signed form, sign in AXESS now, or email the seller a consent link.';return;}
+  if(keepStatus==='active'&&!body.mlsPinAck&&!(cur&&cur.authz&&cur.authz.mlsPinAck)){$('sMsg').textContent='Confirm MLS PIN: you filed the Non-MLS Listing Form within 24 hours, or you’re not an MLS PIN participant.';return;}
   if(mlsZoneFor(body.city,body.area,body.address)&&!body.mlsZoneAck){$('sMsg').textContent='Confirm the Cape / Berkshire MLS note with your broker before posting.';return;}
   $('sMsg').textContent=editing?'Saving…':'Posting…';
   if(submitDeal._busy)return; submitDeal._busy=true; setTimeout(function(){submitDeal._busy=false;},5000);
@@ -2836,7 +2844,7 @@ function close_(id){var m=$(id);if(m)m.classList.remove('on');if(!document.query
 var EDIT_ID=null;
 function resetSubmitForm(){
   ['sAddr','sCity','sSub','sPrice','sUnits','sCap','sNoi','sGross','sVac','sTax','sExp','sSf','sBeds','sBaths','sYb','sDesc'].forEach(function(id){var el=$(id);if(el)el.value='';});
-  if($('sHideAddr'))$('sHideAddr').checked=false;if($('sSoon'))$('sSoon').checked=false;if($('sMlsAck'))$('sMlsAck').checked=false;
+  if($('sHideAddr'))$('sHideAddr').checked=false;if($('sSoon'))$('sSoon').checked=false;if($('sMlsAck'))$('sMlsAck').checked=false;setMlsPin('');
   if($('sType'))$('sType').value=(TYPES[0]||'');
   setDist('broad');setSoon(false);
   SUBMIT_DOCS=[];SUBMIT_PHOTOS=[];SUBMIT_COORDS=null;SUBMIT_STATE='MA';SUBMIT_SELLER_FORM=null;
@@ -2858,7 +2866,7 @@ function openEdit(id){
   set('sGross',fmtMoneyStr(d.gross));set('sVac',fmtMoneyStr(d.vac));set('sTax',fmtMoneyStr(d.tax));set('sExp',fmtMoneyStr(d.exp));
   set('sSf',fmtMoneyStr(d.sf));set('sBeds',d.beds);set('sBaths',d.baths);set('sYb',d.yb);
   set('sDesc',d.desc);setDist((d.dist==='pocket'?'matched':(d.dist||'broad')));setSoon(!!d.soon);
-  if($('sHideAddr'))$('sHideAddr').checked=!!d.hideAddress;if($('sSoon'))$('sSoon').checked=!!d.soon;
+  if($('sHideAddr'))$('sHideAddr').checked=!!d.hideAddress;if($('sSoon'))$('sSoon').checked=!!d.soon;setMlsPin(d.authz&&d.authz.mlsPinAck?d.authz.mlsPinAck.choice:'');
   SUBMIT_DOCS=Array.isArray(d.docs)?d.docs.slice():[];
   SUBMIT_PHOTOS=Array.isArray(d.photos)?d.photos.slice():[];
   SUBMIT_COORDS=(d.lat&&d.lng)?{lat:d.lat,lng:d.lng}:null;SUBMIT_STATE='MA';SUBMIT_SELLER_FORM=null;
