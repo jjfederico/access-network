@@ -9,7 +9,7 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.html'), 'u
 const idx = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 
 (async () => {
-  // 2. Counter, founding spots, directory agree; test/removed/sample accounts don't count.
+  // 2. Counter and directory agree; test/removed/sample accounts don't count.
   store.pm_profiles = [
     { email: 'a@x.co', status: 'approved', foundingRate: true },
     { email: 'b@x.co', status: 'approved', foundingRate: true },
@@ -20,7 +20,7 @@ const idx = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 
   ];
   const stats = (await call('get', '/api/pm/stats', {}, null)).body.stats;
   assert.strictEqual(stats.members, 2, 'homepage counts only real members');
-  assert.strictEqual(stats.foundingLeft, 98);
+  assert.ok(!('foundingLeft' in stats), 'no founding-spots counter');
   const dir = (await call('get', '/api/pm/directory', {}, { email: 'owner@x.co', role: 'owner', status: 'approved' })).body;
   assert.strictEqual(dir.count, stats.members, 'directory agrees with the homepage counter');
   let r = await call('post', '/api/pm/admin/test-account', { email: 'b@x.co', on: true }, { email: 'owner@x.co', role: 'owner', status: 'approved' });

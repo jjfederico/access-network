@@ -140,7 +140,6 @@ const notFound = p => p.then(r => assert.fail('expected the route to fall throug
   assert.strictEqual(r.body.stats.members, 2, 'members = real approved only');
   assert.strictEqual(r.body.stats.liveDeals, 1);
   assert.strictEqual(r.body.stats.volume, 900000);
-  assert.strictEqual(r.body.stats.foundingLeft, c.FOUNDING_CAP - 2, 'spots left moves with real founding members only');
   r = await call('get', '/api/pm/teaser', {}, null);
   assert.strictEqual(r.body.total, 1);
   assert.ok(r.body.deals.every(d => !/DEMO/.test(d.area)));

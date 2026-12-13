@@ -40,16 +40,8 @@ assert.strictEqual(c.priceBandById('5m_plus').min, 5000000);
 assert.strictEqual(c.normalizeTimeline('60_days'), '60_days');
 assert.strictEqual(c.normalizeTimeline('whenever'), '');
 
-const first = c.foundingForJoinOrder(0);
-assert.strictEqual(first.founder, true);
-assert.strictEqual(first.memberNo, 1);
-assert.strictEqual(first.monthly, 25);
-const lastFounder = c.foundingForJoinOrder(99);
-assert.strictEqual(lastFounder.founder, true);
-const after = c.foundingForJoinOrder(100);
-assert.strictEqual(after.founder, false);
-assert.strictEqual(after.monthly, 25, 'flat $25 after the first 100 too');
-assert.strictEqual(after.memberNo, 101);
+assert.strictEqual(c.STANDARD_RATE, 25, 'one flat published price');
+assert.strictEqual(c.foundingForJoinOrder, undefined, 'no founding pricing tier');
 
 assert.ok(c.validTerminationCause('license_lapse'));
 assert.ok(c.validTerminationCause('non_payment'));
@@ -135,6 +127,9 @@ for (const [n, t] of [['membership', membership], ['landing', landing]]) {
   assert.ok(!/14-day free trial/i.test(t) || /when paid billing begins/i.test(t), n + ' does not present the trial as running now');
 }
 assert.ok(/\$25/.test(terms) && !/\$50(?!\d)/.test(terms), 'Terms state flat $25 pricing, no $50');
+for (const [n, t] of [['terms', terms], ['membership', membership], ['landing', landing], ['app', fs.readFileSync(path.join(root, 'public/app.html'), 'utf8')], ['server', fs.readFileSync(path.join(root, 'server.js'), 'utf8')]]) {
+  assert.ok(!/for life|first 100 members lock|founding rate|founding spots/i.test(t), n + ' makes no founding-tier / lock-for-life pricing promise');
+}
 assert.ok(/consent only to emails/.test(terms) && /only to members who check the opt-in box/.test(terms), 'Terms §9 consent matches the unchecked opt-in box');
 
 console.log('compliance tests ok');

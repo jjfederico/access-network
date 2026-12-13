@@ -2147,7 +2147,7 @@ function fmtDay(iso){try{return new Date(iso).toLocaleDateString('en-US',{month:
 function openBilling(){
   api('/api/pm/pay/status').then(function(j){
     if(!j||!j.ok){uiAlert('Couldn’t load your membership right now — try again in a moment.');return;}
-    var rate=j.founder?('$'+j.prices.founding+'/month — founding rate, locked in for life'):('$'+j.prices.standard+'/month');
+    var rate='$'+j.monthly+'/month';
     var st,act='';
     if(j.paid&&j.cancelAt){st='<b>Cancellation scheduled.</b> Your membership ends on <b>'+esc(fmtDay(j.cancelAt))+'</b>, the end of your current paid period. You keep full access until then and won’t be charged again.';
       act='<button class="btn acc" onclick="resumeMembership()">Keep my membership</button>';}
@@ -2231,7 +2231,7 @@ async function adminTestPayment(){if(!(await uiDialog({title:'Run a test payment
   var m=$('billSetMsg');if(m)m.textContent='Opening secure checkout…';
   api('/api/pm/checkout',{kind:'membership'}).then(function(j){if(j&&j.ok&&j.url){location.href=j.url;return;}if(m)m.textContent=(j&&j.message)||'Could not start checkout.';});}
 async function adminBillingSet(on,first){
-  if(on&&!(await uiDialog({title:'Turn membership billing ON?',body:first?'This emails every member now: their 14-day free trial starts today, then $25/month (locked for life for the first 100 members). Nobody is charged until their trial ends and they start their membership.':'Members can start paid memberships again.',ok:'Turn billing on'})))return;
+  if(on&&!(await uiDialog({title:'Turn membership billing ON?',body:first?'This emails every member now: their 14-day free trial starts today, then $25/month (the same price for every member). Nobody is charged until their trial ends and they start their membership.':'Members can start paid memberships again.',ok:'Turn billing on'})))return;
   if(!on&&!(await uiDialog({title:'Turn billing OFF?',body:'New checkouts stop. Existing Stripe subscriptions are not cancelled.',ok:'Turn billing off'})))return;
   var m=$('billSetMsg');if(m)m.textContent='Saving…';
   api('/api/pm/admin/billing',{on:on}).then(function(j){if(j&&!j.ok){if(m)m.textContent=j.message||'Failed.';return;}if(m)m.textContent=on?('On ✓'+(j.notified?(' — '+j.notified+' members emailed'):'')):'Off ✓';adminBillingLoad();});
