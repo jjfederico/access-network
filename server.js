@@ -428,7 +428,7 @@ function pmFail(res, e, status) {
 // teased, or contacted unless the seller-signed form or a covering recorded
 // consent is on file.
 const pmAuthorized = l => compliance.listingAuthorized(l);
-const SELLER_FORM_MSG = 'This listing needs the seller’s authorization before it can go live: upload the seller-signed Non-MLS or delayed-listing form, or record the seller’s consent in AXESS (✎ Edit → Seller authorization).';
+const SELLER_FORM_MSG = 'This listing needs the seller’s authorization before it can go live: upload the seller-signed Non-MLS Listing Form, or record the seller’s consent in AXESS (✎ Edit → Seller authorization).';
 
 // ── Seller consent recorded in AXESS ────────────────────────────────────────
 // Every authorization — owner consent in AXESS, seller consent by emailed link,
@@ -465,7 +465,7 @@ async function pmRecordConsent(l, o) {
     textVersion: compliance.CONSENT_TEXT_VERSION, path: o.path, name: String(o.name || '').trim().slice(0, 120),
     account: _lc(o.account || ''), email: _lc(o.email || ''), poster: _lc(l.owner || ''),
     ip: (o.meta && o.meta.ip) || '', ua: (o.meta && o.meta.ua) || '',
-    file: o.file || '', linkId: o.linkId || '', rth: o.path === 'uploaded_form' ? '' : _sha256(revokeToken), is_demo: demo.active() || undefined
+    file: o.file || '', linkId: o.linkId || '', mlsPinAck: (l.mlsPinAck && l.mlsPinAck.choice) || '', mlsPinAckAt: (l.mlsPinAck && l.mlsPinAck.at) || '', rth: o.path === 'uploaded_form' ? '' : _sha256(revokeToken), is_demo: demo.active() || undefined
   };
   await pmMutate(PM_CONSENTS, arr => { arr.push(row); return { save: arr }; });
   if (o.path !== 'uploaded_form') {
@@ -497,7 +497,7 @@ async function pmSendConsentLink(l, sellerName, sellerEmail, req) {
       heading: 'Your consent is requested',
       paras: [
         'Hi ' + _emailEsc(sellerName) + ',',
-        _emailEsc(poster.name || l.ownerName || 'Your agent') + (poster.brokerage ? ' of ' + _emailEsc(poster.brokerage) : '') + ' would like to market <b>' + _emailEsc(l.address || 'your property') + '</b> at an asking price of <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS, agent-to-agent software for Massachusetts licensed agents, as a non-MLS (delayed-listing) offering.',
+        _emailEsc(poster.name || l.ownerName || 'Your agent') + (poster.brokerage ? ' of ' + _emailEsc(poster.brokerage) : '') + ' would like to market <b>' + _emailEsc(l.address || 'your property') + '</b> at an asking price of <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS, agent-to-agent software for Massachusetts licensed agents, as a non-MLS (office exclusive) offering.',
         'Open the link below to read the consent and record your agreement. No account or password is needed. The link works once and expires in ' + compliance.CONSENT_LINK_DAYS + ' days.',
         'If you did not expect this email, you can ignore it — nothing is marketed without your consent.'
       ],
@@ -706,7 +706,7 @@ app.post('/api/pm/listing', rateLimit('listing', 40, 10 * 60 * 1000), ensureAuth
     let newForm = null;
     if (b.sellerForm && typeof b.sellerForm === 'object') {
       const cleanForm = compliance.cleanSellerForm(b.sellerForm, now);
-      if (!cleanForm) return res.status(400).json({ ok: false, error: 'seller_form_invalid', message: 'The seller-signed form could not be read. Upload the signed Non-MLS or delayed-listing form again (PDF, image, or Word document).' });
+      if (!cleanForm) return res.status(400).json({ ok: false, error: 'seller_form_invalid', message: 'The seller-signed form could not be read. Upload the signed Non-MLS Listing Form again (PDF, image, or Word document).' });
       rec.sellerForm = cleanForm; newForm = cleanForm;
     }
     // Seller consent in AXESS: the owner consents now, or the seller is emailed a link.
@@ -738,6 +738,15 @@ app.post('/api/pm/listing', rateLimit('listing', 40, 10 * 60 * 1000), ensureAuth
         lapsed = compliance.consentLapsed(rec) && !rec.sellerRevokedAt;
         if (sellerLink || prevStatus === AWAITING || lapsed) awaiting = true;
         else return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
+      }
+      // MLS PIN Rule 1.3: an office exclusive needs the seller-signed Non-MLS Listing
+      // Form filed with MLS PIN within 24 hours. The poster attests to it (or that they
+      // are not an MLS PIN participant). Recorded once; carried into the consent record.
+      const pinIn = b.mlsPinAck;
+      if (pinIn === 'filed' || pinIn === 'not_participant') {
+        if (!rec.mlsPinAck || rec.mlsPinAck.choice !== pinIn) rec.mlsPinAck = { choice: pinIn, at: now, by: pmEmail(req.user) };
+      } else if (!rec.mlsPinAck) {
+        return res.status(400).json({ ok: false, error: 'mls_pin_ack_required', message: compliance.MLS_PIN_ACK_MSG });
       }
       const zone = compliance.mlsZoneFor(rec.city, rec.area, rec.address);
       if (zone) {
@@ -839,7 +848,8 @@ function pmAttachAuthz(r, l, can) {
     form: (l.sellerForm && (l.sellerForm.key || l.sellerForm.url)) ? { name: l.sellerForm.name || '', at: l.sellerForm.uploadedAt || '' } : null,
     consent: c ? { path: c.path, pathLabel: compliance.CONSENT_PATH_LABELS[c.path] || c.path, name: c.name || '', email: c.email || '', account: c.account || '', at: c.at || '', textVersion: c.textVersion || '', revokedAt: c.revokedAt || '', lapsed: compliance.consentLapsed(l), address: c.address || '', price: c.price || '' } : null,
     request: l.consentRequest ? { sellerName: l.consentRequest.sellerName || '', sellerEmail: l.consentRequest.sellerEmail || '', sentAt: l.consentRequest.sentAt || '', expiresAt: l.consentRequest.expiresAt || '' } : null,
-    revokedAt: l.sellerRevokedAt || ''
+    revokedAt: l.sellerRevokedAt || '',
+    mlsPinAck: l.mlsPinAck ? { choice: l.mlsPinAck.choice, at: l.mlsPinAck.at || '' } : null
   };
   return r;
 }
@@ -850,7 +860,7 @@ async function pmConsentConfirm(l, to, name, revokeToken) {
   await pmSendRich(to, 'AXESS · your consent is recorded', {
     heading: 'Consent recorded',
     paras: [
-      'Thank you, ' + _emailEsc(name) + '. Your consent to market <b>' + _emailEsc(l.address || 'the property') + '</b> at <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS as a non-MLS (delayed-listing) offering was recorded on ' + _emailEsc(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })) + ' (Eastern).',
+      'Thank you, ' + _emailEsc(name) + '. Your consent to market <b>' + _emailEsc(l.address || 'the property') + '</b> at <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS as a non-MLS (office exclusive) offering was recorded on ' + _emailEsc(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })) + ' (Eastern).',
       'You may revoke this consent at any time. Revoking takes the listing down. Use the link below, or reply to this email.',
       'AXESS RE LLC is a software platform only — not a real estate broker, not a party to any sale, and it does not negotiate or hold any money.'
     ],

@@ -14,7 +14,7 @@ const admin = { email: 'owner@example.com', role: 'owner', status: 'approved' };
 const now = new Date().toISOString();
 const prof = (email, name) => ({ email, name, brokerage: 'Example Realty', license: '654321', status: 'approved', state: 'MA', approvedAt: now, createdAt: now, exemptGiveGet: true });
 store.pm_profiles = [prof(poster.email, 'Pat Poster'), prof(other.email, 'Olive Other'), prof(admin.email, 'Owner')];
-const base = { city: 'Worcester', area: 'Main South', address: '12 Example St, Worcester, MA', price: '750000', propType: 'Multifamily', notes: 'Six units.' };
+const base = { city: 'Worcester', area: 'Main South', address: '12 Example St, Worcester, MA', price: '750000', propType: 'Multifamily', notes: 'Six units.', mlsPinAck: 'filed' };
 const feedIds = async u => ((await call('get', '/api/pm/feed', {}, u)).body.listings || []).map(l => l.id);
 const L = id => store.pm_listings.find(l => l.id === id);
 const linkFrom = (html, key) => { const m = String(html).match(new RegExp('/consent\\?' + key + '=([A-Za-z0-9_%]+)')); return m ? decodeURIComponent(m[1]) : ''; };
@@ -30,6 +30,7 @@ const lastTo = to => sent.filter(e => e.to === to).slice(-1)[0];
   assert.ok(!c.listingAuthorized({ address: '12 Example St', price: '750000', consent: Object.assign({}, cons, { revokedAt: now }) }), 'revoked → not covered');
   assert.ok(!c.listingAuthorized({ address: '12 Example St', price: '750000', consent: Object.assign({}, cons, { path: 'uploaded_form' }) }), 'a consent snapshot never stands in for a form');
   assert.ok(!c.listingAuthorized({ sellerRevokedAt: now, sellerForm: { name: 'f.pdf', url: PDF } }), 'seller revocation takes down even an uploaded form');
+  assert.ok(!/delayed/i.test(c.CONSENT_TEXT.join(' ')), 'consent text never calls it a delayed listing (MLS PIN 1.3(b))');
   assert.ok(c.CONSENT_TEXT.join(' ').match(/AXESS RE LLC/) && /not a real estate broker/.test(c.CONSENT_TEXT.join(' ')) && /revoke/.test(c.CONSENT_TEXT.join(' ')));
 
   // ── no authorization at all → refused, as before ─────────────────────────
@@ -44,6 +45,12 @@ const lastTo = to => sent.filter(e => e.to === to).slice(-1)[0];
   assert.strictEqual(r.body.error, 'consent_name_required');
   r = await call('post', '/api/pm/listing', Object.assign({}, base, { address: '', consent: { mode: 'owner', agree: true, name: 'Pat Poster' } }), poster);
   assert.strictEqual(r.body.error, 'consent_address_required');
+  // MLS PIN Rule 1.3 attestation is required to go live
+  r = await call('post', '/api/pm/listing', Object.assign({}, base, { mlsPinAck: undefined, consent: { mode: 'owner', agree: true, name: 'Pat Poster' } }), poster);
+  assert.strictEqual(r.body.error, 'mls_pin_ack_required');
+  assert.ok(/Non-MLS Listing Form/.test(r.body.message) && /24 hours/.test(r.body.message), r.body.message);
+  r = await call('post', '/api/pm/listing', Object.assign({}, base, { mlsPinAck: 'yes', consent: { mode: 'owner', agree: true, name: 'Pat Poster' } }), poster);
+  assert.strictEqual(r.body.error, 'mls_pin_ack_required', 'only filed / not_participant count');
   assert.ok(!(store.pm_listings || []).length && !(store.pm_consents || []).length, 'refused attempts store nothing');
   r = await call('post', '/api/pm/listing', Object.assign({}, base, { consent: { mode: 'owner', agree: true, name: 'Pat Poster' } }), poster);
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
@@ -51,11 +58,16 @@ const lastTo = to => sent.filter(e => e.to === to).slice(-1)[0];
   assert.strictEqual(L(ownerId).status, 'active', 'owner consent → live immediately');
   let rec = store.pm_consents.find(x => x.listingId === ownerId);
   assert.ok(rec && rec.path === 'owner_in_app' && rec.name === 'Pat Poster' && rec.account === poster.email && rec.textVersion === c.CONSENT_TEXT_VERSION && rec.address === base.address && rec.price === base.price && rec.at && 'ip' in rec && 'ua' in rec, 'full consent record');
+  assert.ok(rec.mlsPinAck === 'filed' && rec.mlsPinAckAt, 'MLS PIN attestation in the consent record');
+  assert.ok(L(ownerId).mlsPinAck && L(ownerId).mlsPinAck.choice === 'filed' && L(ownerId).mlsPinAck.by === poster.email, 'attestation on the listing');
   assert.ok((await feedIds(other)).includes(ownerId), 'live for other members');
   const ownerMail = lastTo(poster.email);
   assert.ok(ownerMail && /consent is recorded/.test(ownerMail.subject) && linkFrom(ownerMail.html, 'r'), 'owner gets a confirmation with a revoke link');
   const mine = (await call('get', '/api/pm/feed', {}, poster)).body.listings.find(l => l.id === ownerId);
   assert.ok(mine.hasConsent && mine.authz && mine.authz.consent.path === 'owner_in_app', 'poster sees how it is authorized');
+  assert.ok(mine.authz.mlsPinAck && mine.authz.mlsPinAck.choice === 'filed', 'poster sees the MLS PIN attestation');
+  r = await call('post', '/api/pm/listing', Object.assign({}, base, { id: ownerId, mlsPinAck: undefined, notes: 'Six units.' }), poster);
+  assert.strictEqual(r.status, 200, 'attestation already on file → edits need no re-tick: ' + JSON.stringify(r.body));
   const theirs = (await call('get', '/api/pm/feed', {}, other)).body.listings.find(l => l.id === ownerId);
   assert.ok(!theirs.authz, 'other members never see consent details');
 
