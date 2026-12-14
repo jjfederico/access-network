@@ -128,6 +128,18 @@ html.dark .bdg.pof{color:#E7C374!important;border-color:rgba(231,195,116,.32)!im
 .empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:60px 20px;border:1px dashed var(--line2);border-radius:16px}
 .emptybig{grid-column:1/-1;text-align:center;padding:48px 24px;border:1px dashed var(--line2);border-radius:16px;background:var(--card2)}
 .emptybig .eb-ic{font-size:40px;line-height:1;margin-bottom:10px}
+/* empty-board examples, map note, Market Pulse early note */
+.exwrap{grid-column:1/-1;margin-top:18px}
+.exh{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.exgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.excard{position:relative;border:1px dashed var(--line2);border-radius:14px;padding:14px 16px;background:var(--card2);opacity:.85;pointer-events:none;user-select:none}
+.extag{position:absolute;top:10px;right:10px;font-size:10px;font-weight:800;letter-spacing:.08em;padding:2px 7px;border-radius:6px;background:var(--line2);color:var(--tx)}
+.exloc{font-size:12.5px;color:var(--mut);margin-bottom:4px}
+.expr{font-size:19px;font-weight:800}
+.exk{font-size:12.5px;margin-top:2px}
+.exf{font-size:11.5px;color:var(--mut);margin-top:8px}
+.mapnote{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:9px 14px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);max-width:calc(100% - 32px);text-align:center;z-index:2}
+.mp-early{background:var(--card2);border:1px solid var(--line2);border-radius:10px;padding:9px 12px;font-size:12.5px;color:var(--mut);margin-bottom:12px}
 .emptybig h3{margin:0 0 6px;font-size:19px;font-weight:800}
 .emptybig p{color:var(--mut);font-size:14px;line-height:1.5;max-width:44ch;margin:0 auto 18px}
 .emptybig .eb-act{display:flex;gap:9px;justify-content:center;flex-wrap:wrap}
@@ -474,6 +486,7 @@ html.dark .finstate.op{color:#57ECC2;background:rgba(87,236,194,.1);border-color
 @media(max-width:640px){.mp-kpis{grid-template-columns:1fr 1fr}.mp-row{grid-template-columns:1fr}}
 .bdg.soon{color:var(--acc);background:var(--accdim);border-color:rgba(10,61,143,.28)}
 html.dark .bdg.soon{color:#4d97ff!important;background:rgba(10,61,143,.14)!important;border-color:rgba(77,151,255,.34)!important}
+.savedlist{margin-top:10px}.savedh{font-size:11.5px;font-weight:700;color:var(--mut);margin:4px 0 6px}.saveditem{display:flex;align-items:center;gap:4px;margin:0 0 5px}.savedgo{flex:1;min-width:0;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;font-size:12.5px;color:var(--tx);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.savedgo:hover{border-color:var(--acc)}.savedx{flex:none;width:30px;height:30px;border:0;background:none;color:var(--mut);font-size:18px;cursor:pointer;border-radius:6px}.savedx:hover{color:var(--bad);background:var(--card)}
 </style>
 <style id="ax-dark-fix">
 /* AXESS dark palette — redefine the design tokens so the whole app flips, not just patches */
@@ -623,6 +636,7 @@ html.dark .deal .lock{background:rgba(20,24,31,.72)!important}
       </div></div>
       <div class="fg"><label class="ck"><input type="checkbox" id="fShown" onchange="render()">Address shown only</label></div>
       <button class="save" onclick="saveSearch()">★ Save this search &amp; alert me</button>
+      <div id="savedList" class="savedlist"></div>
     </aside>
     <!-- results -->
     <main class="results">
@@ -1165,6 +1179,7 @@ function loadAll(){
     // ── background loads — each updates the view as it returns, none can block it ──
     apiT('/api/pm/pay/status').then(function(pay){if(pay&&pay.ok){PAYCFG={enabled:!!pay.enabled,membership:!!pay.membership,prices:pay.prices||PAYCFG.prices};render();}});
     apiT('/api/pm/intros').then(function(intr){intr=intr||{};SENT=intr.asBuyer||[];INBOUND=intr.asSeller||[];render();updateReqDot();});
+    loadSaved();
     apiT('/api/pm/buybox').then(function(bb){bb=bb||{};BUYBOX=bb.buybox||null;BBMATCHES=(bb.matches||[]).map(nL).filter(Boolean);});
     apiT('/api/pm/profile').then(function(pf){pf=pf||{};PROFILE=pf.profile||null;APPROVED=(pf.approved!==false);renderGate();render();maybeNotifNudge();});
     loadThreads(function(){});loadNotifs(function(){});
@@ -1396,18 +1411,45 @@ function fillFilters(){
   if($('sType')&&!$('sType').options.length){var og=function(l,a){return '<optgroup label="'+l+'">'+a.map(function(t){return '<option>'+esc(t)+'</option>';}).join('')+'</optgroup>';};$('sType').innerHTML=og('Residential',RESI_TYPES)+og('Investment',INVEST_TYPES)+og('Commercial — lease &amp; business',COMM_TYPES);}
   if($('subList')&&!$('subList').options.length){$('subList').innerHTML=SUBMARKETS.map(function(s){return '<option value="'+esc(s)+'">';}).join('');}
 }
-// Save the current filters as a client need (buy box) so matching deals alert you.
+// Saved searches are private (they never touch your client need) and alert you
+// when a matching deal goes live.
+var SAVED=[];
+function curFilters(){
+  var reg=REGION==='all'?null:(curRegions().filter(function(r){return r.k===REGION;})[0]||null);
+  return {cat:CAT,region:REGION,markets:reg?reg.name:'',types:typeChecked(),
+    minPrice:($('fMin').value||'').replace(/[^0-9.]/g,''),maxPrice:($('fMax').value||'').replace(/[^0-9.]/g,''),
+    minCap:($('fCap').value||'').trim(),minUnits:($('fUmin').value||'').trim(),maxUnits:($('fUmax').value||'').trim(),
+    dist:distChecked(),shownOnly:!!$('fShown').checked,q:($('fSearch').value||'').trim()};
+}
+function savedName(f){
+  var bits=[];if(f.markets)bits.push(f.markets);
+  if(f.types&&f.types.length)bits.push(f.types.length>2?(f.types.slice(0,2).join(', ')+' +'+(f.types.length-2)):f.types.join(', '));
+  else if(f.cat&&f.cat!=='all')bits.push({residential:'Residential',commercial:'Investment',lease:'Commercial'}[f.cat]);
+  if(f.minPrice||f.maxPrice)bits.push((f.minPrice?fmtShort(f.minPrice):'$0')+'–'+(f.maxPrice?fmtShort(f.maxPrice):'any'));
+  if(f.minUnits)bits.push(f.minUnits+'+ units');if(f.minCap)bits.push(f.minCap+'%+ cap');if(f.q)bits.push('“'+f.q+'”');
+  return (bits.join(' · ')||'All Massachusetts deals').slice(0,60);
+}
+function fmtShort(v){var n=Number(v)||0;if(n>=1e6)return '$'+(n/1e6).toFixed(n%1e6?1:0)+'M';if(n>=1e3)return '$'+Math.round(n/1e3)+'K';return '$'+n;}
+function loadSaved(){apiT('/api/pm/saved-searches').then(function(j){SAVED=(j&&j.searches)||[];renderSaved();});}
+function renderSaved(){var el=$('savedList');if(!el)return;
+  if(!SAVED.length){el.innerHTML='';return;}
+  el.innerHTML='<div class="savedh">Your saved searches</div>'+SAVED.map(function(x){return '<div class="saveditem"><button type="button" class="savedgo" onclick="applySaved(\''+esc(x.id)+'\')" title="Show these deals">'+esc(x.name)+'</button><button type="button" class="savedx" onclick="deleteSaved(\''+esc(x.id)+'\')" aria-label="Delete saved search '+esc(x.name)+'">×</button></div>';}).join('');}
+function applySaved(id){var x=SAVED.filter(function(y){return y.id===id;})[0];if(!x)return;var f=x.filters||{};
+  setCat(f.cat||'all');
+  $('typeChecks').querySelectorAll('input').forEach(function(i){i.checked=(f.types||[]).indexOf(i.value)>=0;});
+  $('distChecks').querySelectorAll('input').forEach(function(i){i.checked=(f.dist||[]).indexOf(i.value)>=0;});
+  $('fMin').value=f.minPrice||'';$('fMax').value=f.maxPrice||'';$('fCap').value=f.minCap||'';$('fUmin').value=f.minUnits||'';$('fUmax').value=f.maxUnits||'';
+  $('fShown').checked=!!f.shownOnly;$('fSearch').value=f.q||'';
+  REGION=(f.region&&curRegions().some(function(r){return r.k===f.region;}))?f.region:'all';try{renderRegionTabs();}catch(e){}
+  render();}
+function deleteSaved(id){uiDialog({title:'Delete saved search?',body:'You will stop getting alerts for it.',ok:'Delete'}).then(function(yes){if(!yes)return;
+  api('/api/pm/saved-search/delete',{id:id}).then(function(j){if(j&&j.ok){SAVED=SAVED.filter(function(y){return y.id!==id;});renderSaved();}else uiAlert((j&&j.message)||'Could not delete — try again.');});});}
 function saveSearch(){
-  var types=typeChecked();
-  var body={markets:(REGION==='all'?'':(curRegions().filter(function(r){return r.k===REGION;})[0]||{}).name||''),
-    propType:types.join(', '),
-    minUnits:($('fUmin').value||'').trim(),maxUnits:($('fUmax').value||'').trim(),
-    minCap:($('fCap').value||'').trim(),
-    notes:'Saved from browse'+($('fSearch').value?(' · "'+$('fSearch').value+'"'):'')};
-  api('/api/pm/buybox',body).then(function(j){
-    if(j&&j.ok){BUYBOX=j.buybox||BUYBOX;
+  var f=curFilters();
+  api('/api/pm/saved-search',{name:savedName(f),filters:f}).then(function(j){
+    if(j&&j.ok){SAVED.unshift(j.search);renderSaved();
       var b=document.querySelector('.rail .save');if(b){var o=b.innerHTML;b.innerHTML='✓ Saved — you\'ll be alerted';b.style.color='var(--acc)';setTimeout(function(){b.innerHTML=o;b.style.color='';},2200);}}
-    else{uiAlert('Could not save — try again.');}
+    else{uiAlert((j&&j.message)||'Could not save — try again.');}
   });
 }
 
@@ -1518,7 +1560,7 @@ var DEALMAP=null,MAP_MARKERS=[],MAP_INFO=null;
 function renderMap(list){
   var g=$('grid');if(!g)return;
   if(!MAPS_KEY){g.innerHTML='<div class="empty">Map view isn’t available right now.</div>';return;}
-  g.innerHTML='<div id="dealMap" class="dealmap"></div>';
+  g.innerHTML='<div style="position:relative"><div id="dealMap" class="dealmap"></div><div id="mapNote" class="mapnote" style="display:none"></div></div>';
   loadMaps(function(){
     var el=$('dealMap');if(!el||!(window.google&&google.maps))return;
     DEALMAP=new google.maps.Map(el,{center:{lat:42.33,lng:-71.09},zoom:10,mapTypeControl:true,streetViewControl:true,fullscreenControl:true,clickableIcons:false});
@@ -1535,6 +1577,8 @@ function renderMap(list){
       MAP_MARKERS.push(mk);bounds.extend(mk.getPosition());any=true;
     });
     if(any){DEALMAP.fitBounds(bounds);google.maps.event.addListenerOnce(DEALMAP,'idle',function(){if(DEALMAP.getZoom()>14)DEALMAP.setZoom(14);});}
+    var note=$('mapNote');
+    if(note&&!any){note.innerHTML=list.length?'None of these deals has a mapped address yet. Switch to list view to see them.':'No live deals to map yet. <a href="#" onclick="openSubmit();return false;">Post the first deal</a>';note.style.display='block';}
   });
 }
 // Which state-market a deal belongs to. Uses the deal's stored state (captured
@@ -1546,6 +1590,14 @@ function feedVisible(d){
   if((d.dist==='pocket'||d.dist==='matched')&&!isMine(d)&&ME.role!=='owner')return false;   // matched-only hidden from the general feed
   if(!marketMatch(d))return false;                                    // only the selected state-market
   return true;
+}
+// Shown only on an empty board, so a new member sees what a deal looks like.
+// Clearly marked as examples, never clickable, never counted.
+function exampleDeals(){
+  var ex=[['Somerville','3-family','$1,450,000','6.1% cap · 3 units'],['Worcester','Mixed-use','$2,100,000','7.4% cap · 6 units'],['Newton','Single-family','$1,295,000','4 bd · 2.5 ba']];
+  return '<div class="exwrap"><div class="exh">What a deal looks like · examples only, not real listings</div><div class="exgrid">'+ex.map(function(e){
+    return '<div class="excard" aria-label="Example deal, not a real listing"><span class="extag">EXAMPLE</span><div class="exloc">'+e[0]+' · '+e[1]+'</div><div class="expr">'+e[2]+'</div><div class="exk">'+e[3]+'</div><div class="exf">Seller-directed · Listing agent, Brokerage name</div></div>';
+  }).join('')+'</div></div>';
 }
 function skCard(){return '<div class="skcard">'
   +'<div class="sk" style="height:11px;width:38%"></div>'
@@ -1605,6 +1657,7 @@ function render(){
   var empty=anyInMarket
     ? '<div class="empty">No deals match your filters.<br><br><button class="btn acc" onclick="clearFilters()">Clear filters</button></div>'
     : '<div class="emptybig"><div class="eb-ic">📭</div><h3>No live deals in '+esc(mktName)+' yet</h3><p>This market is just getting started. Post the first seller-directed listing — or a client need — and it shows up right here.</p><div class="eb-act"><button class="btn acc" onclick="openSubmit()">＋ Post the first deal</button><button class="btn ghost" onclick="openBuyBox()">Post a client need</button></div></div>';
+  if(!anyInMarket)empty+=exampleDeals();
   if(DEALVIEW==='list'){g.innerHTML=list.length?(listHeader()+list.map(dealRow).join('')):empty;}
   else{g.innerHTML=list.length?list.map(dealCard).join(''):empty;}
 }
@@ -2393,6 +2446,8 @@ function openAdmin(){
     var doneReq=requests.filter(function(q){return q.status!=='pending';});
     var reqRows=(pendReq.length?('<div style="color:var(--mut);font-size:12px;margin-bottom:8px">Admission is automatic for every applicant who meets the published criteria. Check the license on the state portal; deny only for a stated cause (license, non-payment, or material breach). Every decision is recorded in the Admissions log.</div>'+pendReq.map(function(q){return reqRow(q,true);}).join('')):'<div class="empty">No pending requests — you’re all caught up. 🎉</div>')
       +(doneReq.length?('<details style="margin-top:16px"><summary style="cursor:pointer;color:var(--mut);font-size:12.5px;font-weight:600;padding:4px 0">Recently decided ('+doneReq.length+')</summary><div style="margin-top:8px">'+doneReq.slice(0,50).map(function(q){return reqRow(q,false);}).join('')+'</div></details>'):'');
+    var sus=(mj&&mj.suspects)||[];
+    var susBox=sus.length?('<div style="background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:10px 12px;margin:0 0 12px"><b style="font-size:13px">Possible test or duplicate accounts ('+sus.length+')</b><div style="color:var(--mut);font-size:12px;margin:2px 0 6px">Report only — nothing changes until you act. “Mark as test account” hides an account from members and every count; nothing is deleted.</div>'+sus.map(function(x){return '<div style="font-size:12.5px;padding:3px 0">'+esc(x.name||x.email)+' <span style="color:var(--mut)">· '+esc(x.email)+' — '+esc(x.why.join('; '))+'</span></div>';}).join('')+'</div>'):'';
     var memRows=members.length?members.map(function(m){
       var badge=m.status==='approved'?'<span class="pill appr">Member</span>':(m.status==='rejected'||m.status==='denied')?'<span class="pill dec">Denied'+(m.denialCause?(' · '+esc(CAUSE_LBL[m.denialCause]||m.denialCause)):'')+'</span>':'<span class="pill req">Pending</span>';
       var verBadge=m.verified?' <span title="License verified" style="color:var(--acc);font-weight:700;font-size:11px">✓ Verified</span>':'';
@@ -2429,7 +2484,7 @@ function openAdmin(){
     }).join(''):'<div class="empty">No deals.</div>';
     $('mAdmin').innerHTML='<div class="modal wide"><div class="mhead"><h3>Admin</h3><button class="x" onclick="close_(\'mAdmin\')">×</button></div><div class="mbody">'
       +'<div class="tabs"><span class="tab on" onclick="admTab(\'r\')" id="admTabR">Requests'+((rj.pending)?(' <span class="pill req">'+rj.pending+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'m\')" id="admTabM">Members'+((mj.pending)?(' <span class="pill req">'+mj.pending+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'i\')" id="admTabI">Sign-up links'+(invites.length?(' <span class="pill req">'+invites.length+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'x\')" id="admTabX">Reports'+((xj.open)?(' <span class="pill req">'+xj.open+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'a\')" id="admTabA">Admissions log</span><span class="tab" onclick="admTab(\'c\')" id="admTabC">Seller consents</span><span class="tab" onclick="admTab(\'d\')" id="admTabD">Deals</span></div>'
-      +'<div id="admRequests">'+reqRows+'</div><div id="admMembers" style="display:none"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="color:var(--mut);font-size:12px">Full member list with marketing opt-in status.</span><a class="btn ghost sm" href="/api/pm/admin/export.csv" download="axess-members.csv">⬇ Export members (CSV)</a></div>'+memRows+'</div><div id="admInvites" style="display:none">'+invRows+'</div><div id="admReports" style="display:none">'+adminReportRows((xj&&xj.reports)||[])+'</div><div id="admAdmissions" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every admission decision: date, applicant, criteria checked, license verification result, and decision — with the stated cause for any denial. Admin-only.</div>'+admRows+'</div><div id="admConsents" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every seller authorization — uploaded form, owner consent in AXESS, or seller consent by emailed link — with who, when, the consent text version, IP and device, plus links sent and revocations. Admin-only.</div>'+adminConsentRows(cj)+'</div><div id="admDeals" style="display:none">'+dealRows+'</div>'
+      +'<div id="admRequests">'+reqRows+'</div><div id="admMembers" style="display:none">'+susBox+'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="color:var(--mut);font-size:12px">Full member list with marketing opt-in status.</span><a class="btn ghost sm" href="/api/pm/admin/export.csv" download="axess-members.csv">⬇ Export members (CSV)</a></div>'+memRows+'</div><div id="admInvites" style="display:none">'+invRows+'</div><div id="admReports" style="display:none">'+adminReportRows((xj&&xj.reports)||[])+'</div><div id="admAdmissions" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every admission decision: date, applicant, criteria checked, license verification result, and decision — with the stated cause for any denial. Admin-only.</div>'+admRows+'</div><div id="admConsents" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every seller authorization — uploaded form, owner consent in AXESS, or seller consent by emailed link — with who, when, the consent text version, IP and device, plus links sent and revocations. Admin-only.</div>'+adminConsentRows(cj)+'</div><div id="admDeals" style="display:none">'+dealRows+'</div>'
       +'<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">'
         +'<div style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:7px">Smart-match digest</div>'
         +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost sm" onclick="adminDigest(true)">Preview</button><button class="btn acc sm" onclick="adminDigest(false)">Send digest now</button><span id="digMsg" style="font-size:12.5px;color:var(--mut)"></span></div>'
@@ -2806,6 +2861,7 @@ function renderMarket(m){
   var cKeys=Object.keys(byC).sort(function(a,b){return byC[b]-byC[a];}).slice(0,6),cmx=cKeys.length?byC[cKeys[0]]:1;
   var bars=cKeys.length?cKeys.map(function(t){return '<div class="mp-bar"><span class="lb">'+esc(t)+'</span><div class="tr"><div class="fl" style="width:'+(byC[t]/cmx*100)+'%;background:var(--acc)"></div></div><span class="nv">'+byC[t]+'</span></div>';}).join(''):'<div class="mp-empty">No live deals yet.</div>';
   var hasTrend=S.weeksWithData>=3;
+  var early=(m.liveDeals||0)<10?'<div class="mp-early">Early days — the network is just starting, so these numbers are small. They fill in as members post deals.</div>':'';
   var areaCard='<div class="mp-card"><div class="ch"><h4>Listing value on the network</h4><span class="hint">12 wks</span></div>'+(hasTrend?mpArea(S.cumVal,money(m.totalValue||0)):'<div class="mp-empty">Trend builds as more deals post.</div>')+'</div>';
   var barsCard='<div class="mp-card"><div class="ch"><h4>Deals by asset class</h4><span class="hint">live</span></div><div style="margin-top:2px">'+bars+'</div></div>';
   var colsCard='<div class="mp-card"><div class="ch"><h4>New deals / week</h4><span class="hint">12 wks</span></div>'+(hasTrend?mpCols(S.perCount):'<div class="mp-empty">Weekly activity appears as deals accumulate.</div>')+'</div>';
@@ -2813,7 +2869,7 @@ function renderMarket(m){
   var subBars=aKeys.length?aKeys.map(function(a){return '<div class="mp-bar"><span class="lb">'+esc(a)+'</span><div class="tr"><div class="fl" style="width:'+(areas[a]/amx*100)+'%;background:var(--acc)"></div></div><span class="nv">'+areas[a]+'</span></div>';}).join(''):'<div class="mp-empty">No live deals yet.</div>';
   var subCard='<div class="mp-card"><div class="ch"><h4>Top submarkets</h4><span class="hint">live</span></div><div style="margin-top:2px">'+subBars+'</div></div>';
   $('mMarket').innerHTML='<div class="modal wide"><div class="mhead"><div><h3>Market Pulse</h3><div style="color:var(--mut);font-size:12px;margin-top:2px">Pre-market activity across '+esc((MARKETS[MARKET]||MARKETS.MA).name)+'</div></div><button class="x" onclick="close_(\'mMarket\')">×</button></div><div class="mbody">'
-    +kpis
+    +early+kpis
     +'<div class="mp-row">'+areaCard+barsCard+'</div>'
     +'<div class="mp-row">'+colsCard+subCard+'</div>'
     +'</div></div>';
