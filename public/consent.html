@@ -77,6 +77,7 @@ h2{font-family:Inter,sans-serif;font-size:20px;margin-bottom:6px}
   getJ('/api/consent/info?t='+encodeURIComponent(t)).then(function(j){
     if(!j||!j.ok)return fail(j&&j.message);
     if(j.demo)document.getElementById('demoBanner').style.display='';
+    function usd(d){d=String(d||'');return /^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(5,7)+'/'+d.slice(8,10)+'/'+d.slice(0,4):d;}
     app.innerHTML='<div class="kick">Seller consent · no account needed</div>'
       +'<h1>Consent to market your property on AXESS</h1>'
       +(j.sellerName?'<p>Hi '+esc(j.sellerName)+', please review the details below.</p>':'')
@@ -84,6 +85,7 @@ h2{font-family:Inter,sans-serif;font-size:20px;margin-bottom:6px}
       +'<div class="row"><span>Asking price</span><b>'+esc(j.priceText)+'</b></div>'
       +'<div class="row"><span>Listing agent</span><b>'+esc(j.agentName||'—')+(j.brokerage?' · '+esc(j.brokerage):'')+'</b></div></div>'
       +'<div class="card"><h2>What you’re agreeing to</h2><ol>'+(j.text||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ol><p class="small" style="margin-top:10px">Consent text '+esc(j.version)+'</p></div>'
+      +(j.nonMls?'<div class="card"><h2>MLS PIN Non-MLS Listing Form</h2><p class="small" style="margin-bottom:8px">Your agent’s brokerage belongs to MLS PIN, so keeping this property off the MLS needs your signature on MLS PIN’s Non-MLS Listing Form. Listing agreement: '+esc(usd(j.nonMls.start))+' to '+esc(usd(j.nonMls.end))+'.</p><ol>'+(j.nonMls.text||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ol></div>':'')
       +'<label class="ck"><input type="checkbox" id="ag"> <span>I am the owner of this property and I agree to the above.</span></label>'
       +'<label class="f" for="nm">Type your full name</label><input class="t" id="nm" autocomplete="name" placeholder="Full name">'
       +'<button class="go" id="go">I agree — record my consent</button><div class="msg" id="msg" role="alert"></div>'

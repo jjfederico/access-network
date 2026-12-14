@@ -122,7 +122,9 @@ async function sendEmail(to, subject, html, opts) {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: FROM, to: [to], subject, html, reply_to: REPLY_TO })
+      body: JSON.stringify(Object.assign({ from: FROM, to: [to], subject, html, reply_to: REPLY_TO },
+        // opts.attachments: [{ filename, content: Buffer }] — sent base64 (Resend).
+        (opts && Array.isArray(opts.attachments) && opts.attachments.length) ? { attachments: opts.attachments.map(a => ({ filename: String(a.filename || 'file'), content: Buffer.from(a.content || '').toString('base64') })) } : {}))
     });
     return r.ok;
   } catch (e) { console.error('email send failed', e); return false; }

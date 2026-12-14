@@ -12,6 +12,7 @@ const https = require('https');
 const db = require('./db');
 const authMod = require('./auth');
 const compliance = require('./lib/compliance');
+const mlsfiling = require('./lib/mlsfiling');
 const demo = require('./lib/demo');
 const costguard = require('./lib/costguard');
 const { pmLoad, pmSave, pmMutate } = db;
@@ -431,7 +432,11 @@ function pmFail(res, e, status) {
 // Seller authorization: no listing is shown to other members, matched, alerted,
 // teased, or contacted unless the seller-signed form or a covering recorded
 // consent is on file.
-const pmAuthorized = l => compliance.listingAuthorized(l);
+// pmSellerAuthorized: the seller's signature or consent is on file.
+// pmAuthorized: that, AND no MLS PIN Non-MLS form is still waiting on the agent —
+// the bar for being shown to, matched with, or alerted to any other member.
+const pmSellerAuthorized = l => compliance.listingAuthorized(l);
+const pmAuthorized = l => compliance.listingAuthorized(l) && !mlsfiling.filingPending(l);
 const SELLER_FORM_MSG = 'This listing needs the seller’s authorization before it can go live: upload the seller-signed Non-MLS Listing Form, or record the seller’s consent in AXESS (✎ Edit → Seller authorization).';
 
 // ── Seller consent recorded in AXESS ────────────────────────────────────────
@@ -469,7 +474,7 @@ async function pmRecordConsent(l, o) {
     textVersion: compliance.CONSENT_TEXT_VERSION, path: o.path, name: String(o.name || '').trim().slice(0, 120),
     account: _lc(o.account || ''), email: _lc(o.email || ''), poster: _lc(l.owner || ''),
     ip: (o.meta && o.meta.ip) || '', ua: (o.meta && o.meta.ua) || '',
-    file: o.file || '', linkId: o.linkId || '', mlsPinAck: (l.mlsPinAck && l.mlsPinAck.choice) || '', mlsPinAckAt: (l.mlsPinAck && l.mlsPinAck.at) || '', rth: o.path === 'uploaded_form' ? '' : _sha256(revokeToken), is_demo: demo.active() || undefined
+    file: o.file || '', linkId: o.linkId || '', mlsPinAck: (l.mlsPinAck && l.mlsPinAck.choice) || '', mlsPinAckAt: (l.mlsPinAck && l.mlsPinAck.at) || '', nonMlsForm: (o.path !== 'uploaded_form' && mlsfiling.filingPending(l)) ? mlsfiling.FORM_VERSION : '', rth: o.path === 'uploaded_form' ? '' : _sha256(revokeToken), is_demo: demo.active() || undefined
   };
   await pmMutate(PM_CONSENTS, arr => { arr.push(row); return { save: arr }; });
   if (o.path !== 'uploaded_form') {
@@ -501,7 +506,7 @@ async function pmSendConsentLink(l, sellerName, sellerEmail, req) {
       heading: 'Your consent is requested',
       paras: [
         'Hi ' + _emailEsc(sellerName) + ',',
-        _emailEsc(poster.name || l.ownerName || 'Your agent') + (poster.brokerage ? ' of ' + _emailEsc(poster.brokerage) : '') + ' would like to market <b>' + _emailEsc(l.address || 'your property') + '</b> at an asking price of <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS, agent-to-agent software for Massachusetts licensed agents, as a non-MLS (office exclusive) offering.',
+        _emailEsc(poster.name || l.ownerName || 'Your agent') + (poster.brokerage ? ' of ' + _emailEsc(poster.brokerage) : '') + ' would like to market <b>' + _emailEsc(l.address || 'your property') + '</b> at an asking price of <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS, agent-to-agent software for Massachusetts licensed agents, as a seller-directed listing.',
         'Open the link below to read the consent and record your agreement. No account or password is needed. The link works once and expires in ' + compliance.CONSENT_LINK_DAYS + ' days.',
         'If you did not expect this email, you can ignore it — nothing is marketed without your consent.'
       ],
@@ -615,6 +620,7 @@ app.get('/api/pm/listing/:id', ensureAuth, pmGate, async (req, res) => {
 // Buy-box alerts for a deal that has just gone live (best-effort).
 async function pmAlertNewDeal(rec) {
   const now = new Date().toISOString();
+  if (!pmAuthorized(rec)) return;   // e.g. the MLS PIN form hasn't been sent yet
   try {
     const boxes = await pmLoad(PM_KEYS.buyboxes), ns = await pmLoad('pm_notifs'), profs = await pmLoad('pm_profiles');
     const profOf = {}; profs.forEach(p => { if (p && p.email) profOf[_lc(p.email)] = p; });
@@ -731,7 +737,7 @@ app.post('/api/pm/listing', rateLimit('listing', 40, 10 * 60 * 1000), ensureAuth
     const cIn = (b.consent && typeof b.consent === 'object') ? b.consent : null;
     let ownerConsent = null, sellerLink = null;
     const goingLive = (rec.status || 'active') === 'active';
-    let awaiting = false, lapsed = false;
+    let awaiting = false, lapsed = false, mlsIdsForProfile = null;
     if (goingLive) {
       if (!String(rec.city || '').trim())
         return res.status(400).json({ ok: false, error: 'city_required', message: 'Add the Massachusetts city before this listing can go live.' });
@@ -750,21 +756,49 @@ app.post('/api/pm/listing', rateLimit('listing', 40, 10 * 60 * 1000), ensureAuth
         if (_lc(se) === pmEmail(req.user)) return res.status(400).json({ ok: false, error: 'seller_email_is_you', message: 'That’s your own email. If you own the property, choose “Sign in AXESS now” instead.' });
         sellerLink = { name: sn, email: se };
       }
-      if (!pmAuthorized(rec) && !ownerConsent) {
+      if (!pmSellerAuthorized(rec) && !ownerConsent) {
         // Not authorized yet: wait for the seller (link sent now or earlier), or —
         // when the address or price changed after consent — drop back to waiting.
         lapsed = compliance.consentLapsed(rec) && !rec.sellerRevokedAt;
         if (sellerLink || prevStatus === AWAITING || lapsed) awaiting = true;
         else return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
       }
-      // MLS PIN Rule 1.3: an office exclusive needs the seller-signed Non-MLS Listing
+      // MLS PIN Rule 1.3: a listing kept off the MLS needs the seller-signed Non-MLS Listing
       // Form filed with MLS PIN within 24 hours. The poster attests to it (or that they
       // are not an MLS PIN participant). Recorded once; carried into the consent record.
       const pinIn = b.mlsPinAck;
-      if (pinIn === 'filed' || pinIn === 'not_participant') {
+      const mandatory = mlsfiling.filingRequiredFor(rec.propType, rec.units);
+      if (pinIn != null && pinIn !== '') {
+        if (mlsfiling.PIN_CHOICES.indexOf(pinIn) < 0) return res.status(400).json({ ok: false, error: 'mls_pin_ack_required', message: compliance.MLS_PIN_ACK_MSG });
+        if (pinIn === 'not_required' && mandatory) return res.status(400).json({ ok: false, error: 'mls_pin_type_mandatory', message: 'MLS PIN requires single-family, condo, 2–4 family and land listings to be submitted. Choose Coming Soon, the Non-MLS Listing Form, or that neither you nor your brokerage subscribes to MLS PIN.' });
         if (!rec.mlsPinAck || rec.mlsPinAck.choice !== pinIn) rec.mlsPinAck = { choice: pinIn, at: now, by: pmEmail(req.user) };
       } else if (!rec.mlsPinAck) {
         return res.status(400).json({ ok: false, error: 'mls_pin_ack_required', message: compliance.MLS_PIN_ACK_MSG });
+      }
+      // Kept off the MLS: AXESS fills in MLS PIN's Non-MLS Listing Form and emails it
+      // to the agent, who sends it to MLS PIN. Hidden from other members until then.
+      if (rec.mlsPinAck.choice === 'filed') {
+        const fIn = (b.mlsFiling && typeof b.mlsFiling === 'object') ? b.mlsFiling : null;
+        const cur = rec.mlsFiling && rec.mlsFiling.required ? rec.mlsFiling : null;
+        if (fIn || !cur) {
+          const F = fIn || {}, T = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+          const start = T(F.start, 10), end = T(F.end, 10), officeId = T(F.officeId, 24), agentId = T(F.agentId, 24);
+          if (!mlsfiling.isYmd(start) || !mlsfiling.isYmd(end)) return res.status(400).json({ ok: false, error: 'agreement_dates_required', message: 'Add the listing agreement’s start and end dates — they go on MLS PIN’s Non-MLS Listing Form.' });
+          if (end <= start) return res.status(400).json({ ok: false, error: 'agreement_dates_order', message: 'The listing agreement’s end date must be after its start date.' });
+          if (!officeId || !agentId) return res.status(400).json({ ok: false, error: 'mls_ids_required', message: 'Add your MLS PIN Office ID and Agent ID — they go on the Non-MLS Listing Form.' });
+          const owner1 = T(F.owner1, 120), owner2 = T(F.owner2, 120);
+          const changed = !cur || cur.start !== start || cur.end !== end || cur.officeId !== officeId || cur.agentId !== agentId || (cur.owner1 || '') !== owner1 || (cur.owner2 || '') !== owner2;
+          if (changed) {
+            const due = mlsfiling.dueDate(start), dueAt = mlsfiling.etEndOfDay(due);
+            const keepSent = cur && cur.agentSentAt && cur.start === start;
+            rec.mlsFiling = Object.assign({}, cur || {}, { required: true, start, end, officeId, agentId, owner1, owner2, dueDate: due, dueAt: dueAt ? dueAt.toISOString() : '', updatedAt: now },
+              keepSent ? {} : { formEmailedAt: '', reminders: [], agentSentAt: '', createdAt: (cur && cur.createdAt) || now });
+            mlsIdsForProfile = { officeId, agentId };
+          }
+        }
+        rec.agreementEnd = rec.mlsFiling.end;
+      } else if (rec.mlsFiling && rec.mlsFiling.required) {
+        rec.mlsFiling = Object.assign({}, rec.mlsFiling, { required: false, switchedAt: now, switchedTo: rec.mlsPinAck.choice });
       }
       const zone = compliance.mlsZoneFor(rec.city, rec.area, rec.address);
       if (zone) {
@@ -796,11 +830,69 @@ app.post('/api/pm/listing', rateLimit('listing', 40, 10 * 60 * 1000), ensureAuth
     if (sellerLink) sent = await pmSendConsentLink(rec, sellerLink.name, sellerLink.email, req);
     await pmSave(PM_KEYS.listings, listings);
     if (ownerConsent) pmConsentConfirm(rec, pmEmail(req.user), ownerConsent.name, ownerRevoke).catch(() => {});
+    if (mlsIdsForProfile) await pmMutate('pm_profiles', arr => { const p = arr.find(x => x && _lc(x.email) === pmEmail(req.user)); if (!p) return { save: false }; p.mlsOfficeId = mlsIdsForProfile.officeId; p.mlsAgentId = mlsIdsForProfile.agentId; return { save: arr }; });
+    // Seller authorization is on file and the form hasn't gone out: email it now.
+    if (mlsfiling.filingPending(rec) && !rec.mlsFiling.formEmailedAt && pmSellerAuthorized(rec)) { await pmSendMlsForm(rec); await pmSave(PM_KEYS.listings, listings); }
     if (becameLive) await pmAlertNewDeal(rec);
     const out = { ok: true, listing: pmPublicView(rec, req.user.role === 'owner' || _lc(rec.owner) === pmEmail(req.user)), id: rec.id, status: rec.status || 'active' };
+    if (mlsfiling.filingPending(rec)) out.mlsFiling = pmMlsFilingView(rec);
     if (rec.status === AWAITING) { out.awaiting = true; out.lapsed = lapsed && !sellerLink; }
     if (sent) { out.consentSentTo = sent.link.sellerEmail; if (demo.active()) out.demoLink = sent.url.replace(PM_BASE, ''); }
     res.json(out);
+  } catch (e) { pmFail(res, e); }
+});
+
+// The agent sent the Non-MLS form to MLS PIN: the listing can now be shown.
+app.post('/api/pm/listing/mls-sent', ensureAuth, pmGate, async (req, res) => {
+  const id = String((req.body || {}).id || '');
+  try {
+    const listings = await pmLoad(PM_KEYS.listings);
+    const l = listings.find(x => x && x.id === id);
+    if (!l) return res.status(404).json({ ok: false, error: 'not_found' });
+    if (req.user.role !== 'owner' && _lc(l.owner) !== pmEmail(req.user)) return res.status(403).json({ ok: false, error: 'not_your_listing' });
+    if (!l.mlsFiling || !l.mlsFiling.required) return res.status(400).json({ ok: false, error: 'no_filing' });
+    if (!l.mlsFiling.formEmailedAt) return res.status(400).json({ ok: false, error: 'form_not_ready', message: 'The form goes out once the seller’s authorization is on file.' });
+    if ((req.body || {}).confirm !== true) return res.status(400).json({ ok: false, error: 'confirm_required', message: 'Confirm you emailed the form to ' + mlsfiling.MLSPIN_EMAIL + '.' });
+    const was = mlsfiling.filingPending(l);
+    l.mlsFiling.agentSentAt = l.mlsFiling.agentSentAt || new Date().toISOString();
+    l.mlsFiling.agentSentBy = pmEmail(req.user);
+    l.mlsFiling.agentSentLate = mlsfiling.isLate(Object.assign({}, l.mlsFiling, { agentSentAt: '' }));
+    await pmSave(PM_KEYS.listings, listings);
+    if (was && (l.status || 'active') === 'active') await pmAlertNewDeal(l);
+    res.json({ ok: true, live: (l.status || 'active') === 'active' && pmAuthorized(l), mlsFiling: pmMlsFilingView(l) });
+  } catch (e) { pmFail(res, e); }
+});
+// Download the filled form again (lister or admin).
+app.get('/api/pm/listing/:id/mls-form', ensureAuth, pmGate, async (req, res) => {
+  try {
+    const l = (await pmLoad(PM_KEYS.listings)).find(x => x && x.id === req.params.id);
+    if (!l || !l.mlsFiling || !l.mlsFiling.required) return res.status(404).json({ ok: false, error: 'not_found' });
+    if (req.user.role !== 'owner' && _lc(l.owner) !== pmEmail(req.user)) return res.status(403).json({ ok: false, error: 'not_your_listing' });
+    const pdf = await pmMlsFormPdf(l);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="' + pmMlsFileName(l) + '"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
+  } catch (e) { pmFail(res, e); }
+});
+// Admin: send any reminders that are due and apply agreement end dates now
+// (the same check runs every 15 minutes on its own).
+app.post('/api/pm/admin/mls-filings/run', ensureAuth, async (req, res) => {
+  if (!pmIsAdmin(req)) return res.status(403).json({ ok: false, error: 'forbidden' });
+  try { await pmMlsFilingTick(); res.json({ ok: true }); } catch (e) { pmFail(res, e); }
+});
+// Admin: every listing kept off the MLS with the Non-MLS form, and where it stands.
+app.get('/api/pm/admin/mls-filings', ensureAuth, async (req, res) => {
+  if (!pmIsAdmin(req)) return res.status(403).json({ ok: false, error: 'forbidden' });
+  try {
+    const [listings, profs] = await Promise.all([pmLoad(PM_KEYS.listings), pmLoad('pm_profiles')]);
+    const pby = {}; profs.forEach(p => { if (p && p.email) pby[_lc(p.email)] = p; });
+    const filings = listings.filter(l => l && l.mlsFiling && (l.mlsFiling.required || l.mlsFiling.switchedAt)).map(l => {
+      const p = pby[_lc(l.owner)] || {};
+      return Object.assign(pmMlsFilingView(l), { listingId: l.id, address: l.address || '', city: l.city || '', status: l.status || 'active', agent: p.name || l.ownerName || '', agentEmail: _lc(l.owner), brokerage: p.brokerage || l.brokerage || '',
+        agentSentLate: !!l.mlsFiling.agentSentLate, switchedTo: l.mlsFiling.required ? '' : (l.mlsFiling.switchedTo || '') });
+    }).sort((a, b) => (b.pending - a.pending) || (b.late - a.late) || String(b.start).localeCompare(String(a.start)));
+    res.json({ ok: true, filings });
   } catch (e) { pmFail(res, e); }
 });
 
@@ -828,7 +920,7 @@ app.post('/api/pm/listing/mls', ensureAuth, pmGate, async (req, res) => {
     const l = listings.find(x => x && x.id === id);
     if (!l) return res.status(404).json({ ok: false, error: 'not_found' });
     if (req.user.role !== 'owner' && _lc(l.owner) !== pmEmail(req.user)) return res.status(403).json({ ok: false, error: 'not_your_listing' });
-    if (!on && !pmAuthorized(l)) return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
+    if (!on && !pmSellerAuthorized(l)) return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
     if (on) { l.status = 'mls'; l.mlsAt = new Date().toISOString(); } else { l.status = 'active'; delete l.mlsAt; }
     await pmSave(PM_KEYS.listings, listings);
     res.json({ ok: true, status: l.status });
@@ -847,7 +939,7 @@ app.post('/api/pm/listing/close', ensureAuth, pmGate, async (req, res) => {
     if (!l) return res.status(404).json({ ok: false, error: 'not_found' });
     if (req.user.role !== 'owner' && _lc(l.owner) !== pmEmail(req.user)) return res.status(403).json({ ok: false, error: 'not_your_listing' });
     if (b.on === false) { // undo
-      if (!pmAuthorized(l)) return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
+      if (!pmSellerAuthorized(l)) return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
       l.status = 'active'; delete l.closedAt; delete l.closePrice;
     } else {
       l.status = 'closed'; l.closedAt = new Date().toISOString();
@@ -867,10 +959,82 @@ function pmAttachAuthz(r, l, can) {
     consent: c ? { path: c.path, pathLabel: compliance.CONSENT_PATH_LABELS[c.path] || c.path, name: c.name || '', email: c.email || '', account: c.account || '', at: c.at || '', textVersion: c.textVersion || '', revokedAt: c.revokedAt || '', lapsed: compliance.consentLapsed(l), address: c.address || '', price: c.price || '' } : null,
     request: l.consentRequest ? { sellerName: l.consentRequest.sellerName || '', sellerEmail: l.consentRequest.sellerEmail || '', sentAt: l.consentRequest.sentAt || '', expiresAt: l.consentRequest.expiresAt || '' } : null,
     revokedAt: l.sellerRevokedAt || '',
-    mlsPinAck: l.mlsPinAck ? { choice: l.mlsPinAck.choice, at: l.mlsPinAck.at || '' } : null
+    mlsPinAck: l.mlsPinAck ? { choice: l.mlsPinAck.choice, at: l.mlsPinAck.at || '' } : null,
+    mlsFiling: (l.mlsFiling && l.mlsFiling.required) ? pmMlsFilingView(l) : null,
+    agreementEnd: l.agreementEnd || ''
   };
   return r;
 }
+// ── MLS PIN Non-MLS Listing Form: fill, email, remind, confirm ──────────────
+function pmMlsFilingView(l) {
+  const f = l.mlsFiling || {};
+  return { required: !!f.required, start: f.start || '', end: f.end || '', officeId: f.officeId || '', agentId: f.agentId || '', owner1: f.owner1 || '', owner2: f.owner2 || '',
+    dueDate: f.dueDate || '', dueAt: f.dueAt || '', formEmailedAt: f.formEmailedAt || '', agentSentAt: f.agentSentAt || '',
+    reminders: (f.reminders || []).length, late: mlsfiling.isLate(f), pending: mlsfiling.filingPending(l), waitingOnSeller: !pmSellerAuthorized(l) };
+}
+// Who signs: a seller who consented in AXESS (owner in app or emailed link) gets an
+// e-signature on the form; otherwise the name is printed and left for signature.
+function pmMlsFormOwners(l) {
+  const f = l.mlsFiling || {}, c = l.consent, out = [];
+  if (c && !c.revokedAt && (c.path === 'owner_in_app' || c.path === 'seller_link') && compliance.consentCovers(l)) out.push({ name: c.name, signedAt: c.at, consentId: c.id });
+  else if (f.owner1) out.push({ name: f.owner1 });
+  if (f.owner2) out.push({ name: f.owner2 });
+  return out;
+}
+async function pmMlsFormPdf(l) {
+  const prof = (await pmLoad('pm_profiles')).find(p => p && _lc(p.email) === _lc(l.owner)) || {};
+  const f = l.mlsFiling || {};
+  return mlsfiling.fillForm({ address: [l.address, l.city && String(l.address || '').toLowerCase().indexOf(String(l.city).toLowerCase()) < 0 ? l.city : '', 'MA'].filter(Boolean).join(', ').replace(/, MA, MA$/, ', MA'),
+    officeId: f.officeId, agentId: f.agentId, brokerage: prof.brokerage || l.brokerage || '', agentName: prof.name || l.ownerName || '', start: f.start, end: f.end, owners: pmMlsFormOwners(l) });
+}
+const pmMlsFileName = l => 'MLS-PIN-Non-MLS-Listing-Form-' + String(l.address || l.id).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) + '.pdf';
+function pmMlsSteps(l) {
+  const f = l.mlsFiling || {}, owners = pmMlsFormOwners(l), unsigned = owners.filter(o => !o.signedAt).map(o => o.name);
+  return [
+    'AXESS filled in MLS PIN’s Non-MLS Listing Form (' + mlsfiling.FORM_VERSION + ') for <b>' + _emailEsc(l.address || 'your listing') + '</b>. It is attached.',
+    (unsigned.length ? '<b>Before you send it:</b> ' + _emailEsc(unsigned.join(' and ')) + ' must sign it. ' : '') + 'Check every field — you are responsible for what you send to MLS PIN.',
+    '<b>Email it to ' + mlsfiling.MLSPIN_EMAIL + ' from your own email, and CC ' + mlsfiling.AXESS_COPY_EMAIL + '.</b> (Or fax it to 508-845-7820.)',
+    'MLS PIN’s deadline is 24 hours from the listing agreement’s effective date. For a ' + mlsfiling.usDate(f.start) + ' start, send it by <b>' + mlsfiling.usDate(f.dueDate) + '</b>.',
+    'Then open AXESS and tap <b>“I sent it”</b> on the listing. Until you do, the listing stays hidden from other members and AXESS will keep reminding you.'
+  ];
+}
+async function pmSendMlsForm(l, isReminder) {
+  const f = l.mlsFiling; if (!f) return false;
+  let pdf;
+  try { pdf = await pmMlsFormPdf(l); } catch (e) { console.error('[mls form] fill failed', e && e.message); return false; }
+  const late = mlsfiling.isLate(f);
+  const subject = isReminder ? ((late ? 'Late: ' : 'Reminder: ') + 'send the MLS PIN Non-MLS form for ' + (l.address || 'your listing')) : 'AXESS · your MLS PIN Non-MLS Listing Form for ' + (l.address || 'your listing');
+  const paras = (late ? ['<b>This is past MLS PIN’s 24-hour deadline.</b> Send it today — MLS PIN can fine for late or missing filings.'] : []).concat(pmMlsSteps(l));
+  const ok = await authMod.sendEmail(l.owner, subject, pmRich({ heading: late ? 'Your MLS PIN form is late' : 'Send this form to MLS PIN', paras, cta: { label: 'Open the listing', url: PM_BASE + '/app.html' } }),
+    { attachments: [{ filename: pmMlsFileName(l), content: pdf }] });
+  const now = new Date().toISOString();
+  if (!isReminder) f.formEmailedAt = now; else (f.reminders = f.reminders || []).push({ at: now, late });
+  return ok;
+}
+async function pmMlsFilingTick() {
+  const now = new Date(), today = mlsfiling.todayEt(now);
+  const listings = await pmLoad(PM_KEYS.listings);
+  let changed = false;
+  for (const l of listings) {
+    if (!l || l.sample || l.is_demo) continue;
+    const f = l.mlsFiling;
+    // Reminders until the agent taps "I sent it".
+    if (f && mlsfiling.filingPending(l) && (l.status || 'active') === 'active') {
+      if (!f.formEmailedAt && pmSellerAuthorized(l)) { await pmSendMlsForm(l); changed = true; }
+      else if (mlsfiling.reminderDue(f, now)) {
+        await pmSendMlsForm(l, true); changed = true;
+        try { const ns = await pmLoad('pm_notifs'); ns.push({ id: pmId('N'), to: _lc(l.owner), type: 'mls', text: (mlsfiling.isLate(f, now) ? 'Late: ' : 'Reminder: ') + 'send the MLS PIN Non-MLS form for ' + (l.address || 'your listing') + ', then tap “I sent it”.', listingId: l.id, at: now.toISOString(), read: false }); await pmSave('pm_notifs', pmCapNotifs(ns)); } catch (e) {}
+      }
+    }
+    // The listing agreement ended: take it off AXESS.
+    if (l.agreementEnd && mlsfiling.isYmd(l.agreementEnd) && today > l.agreementEnd && ['active', AWAITING].indexOf(l.status || 'active') >= 0) {
+      l.status = 'off'; l.withdrawnReason = 'agreement_ended'; l.updatedAt = now.toISOString(); changed = true;
+      pmSendEmail(l.owner, 'AXESS · listing taken down — listing agreement ended', 'The listing agreement for ' + (l.address || 'your listing') + ' ended on ' + mlsfiling.usDate(l.agreementEnd) + ', so AXESS took the listing down. If the agreement was extended, edit the listing with the new end date to post it again.').catch(() => {});
+    }
+  }
+  if (changed) await pmSave(PM_KEYS.listings, listings);
+}
+setInterval(() => { pmMlsFilingTick().catch(e => console.error('[mls tick]', e && e.message)); }, 15 * 60 * 1000);
 // ── seller consent: confirmations, public consent pages, revocation ─────────
 async function pmConsentConfirm(l, to, name, revokeToken) {
   if (!to) return;
@@ -878,7 +1042,7 @@ async function pmConsentConfirm(l, to, name, revokeToken) {
   await pmSendRich(to, 'AXESS · your consent is recorded', {
     heading: 'Consent recorded',
     paras: [
-      'Thank you, ' + _emailEsc(name) + '. Your consent to market <b>' + _emailEsc(l.address || 'the property') + '</b> at <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS as a non-MLS (office exclusive) offering was recorded on ' + _emailEsc(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })) + ' (Eastern).',
+      'Thank you, ' + _emailEsc(name) + '. Your consent to market <b>' + _emailEsc(l.address || 'the property') + '</b> at <b>' + _emailEsc(pmPriceText(l)) + '</b> on AXESS as a seller-directed listing was recorded on ' + _emailEsc(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })) + ' (Eastern).',
       'You may revoke this consent at any time. Revoking takes the listing down. Use the link below, or reply to this email.',
       'AXESS RE LLC is a software platform only — not a real estate broker, not a party to any sale, and it does not negotiate or hold any money.'
     ],
@@ -918,7 +1082,8 @@ app.get('/api/consent/info', rateLimit('consent', 60, 10 * 60 * 1000), pmConsent
     const poster = (await pmLoad('pm_profiles')).find(p => p && _lc(p.email) === _lc(l.owner)) || {};
     res.json({ ok: true, sellerName: k.sellerName || '', address: l.address || '', city: l.city || '', price: String(l.price || ''), priceText: pmPriceText(l),
       agentName: poster.name || l.ownerName || '', brokerage: poster.brokerage || l.brokerage || '',
-      text: compliance.CONSENT_TEXT, version: compliance.CONSENT_TEXT_VERSION, expiresAt: k.expiresAt, demo: demo.active() });
+      text: compliance.CONSENT_TEXT, version: compliance.CONSENT_TEXT_VERSION, expiresAt: k.expiresAt, demo: demo.active(),
+      nonMls: mlsfiling.filingPending(l) ? { form: 'MLS PIN Non-MLS Listing Form (' + mlsfiling.FORM_VERSION + ')', text: mlsfiling.SELLER_FORM_TEXT, start: l.mlsFiling.start, end: l.mlsFiling.end } : null });
   } catch (e) { pmFail(res, e); }
 });
 app.post('/api/consent/accept', rateLimit('consent_post', 20, 10 * 60 * 1000), pmConsentScope, async (req, res) => {
@@ -944,6 +1109,8 @@ app.post('/api/consent/accept', rateLimit('consent_post', 20, 10 * 60 * 1000), p
     if (wasAwaiting) { l.status = 'active'; l.expiresAt = new Date(Date.now() + LISTING_DAYS * 864e5).toISOString(); l.renew5Sent = false; l.renew1Sent = false; }
     l.updatedAt = now;
     await pmSave(PM_KEYS.listings, listings);
+    // Kept off the MLS: the seller's e-signature goes on the Non-MLS form now.
+    if (mlsfiling.filingPending(l) && !l.mlsFiling.formEmailedAt) { await pmSendMlsForm(l); await pmSave(PM_KEYS.listings, listings); }
     const live = (l.status || 'active') === 'active' && pmAuthorized(l);
     const label = (l.address || l.area || l.city || 'your listing');
     try {
@@ -1001,7 +1168,7 @@ app.post('/api/consent/revoke', rateLimit('consent_post', 20, 10 * 60 * 1000), p
     res.json({ ok: true });
   } catch (e) { pmFail(res, e); }
 });
-app.get('/api/pm/consent/text', ensureAuth, pmGate, (req, res) => res.json({ ok: true, text: compliance.CONSENT_TEXT, version: compliance.CONSENT_TEXT_VERSION, linkDays: compliance.CONSENT_LINK_DAYS }));
+app.get('/api/pm/consent/text', ensureAuth, pmGate, (req, res) => res.json({ ok: true, text: compliance.CONSENT_TEXT, sellerFormText: mlsfiling.SELLER_FORM_TEXT, version: compliance.CONSENT_TEXT_VERSION, linkDays: compliance.CONSENT_LINK_DAYS }));
 // Poster: send (or resend) the seller a new consent link.
 app.post('/api/pm/listing/consent/resend', rateLimit('consent_resend', 10, 60 * 60 * 1000), ensureAuth, pmGate, async (req, res) => {
   const b = req.body || {};
@@ -1520,7 +1687,7 @@ app.post('/api/pm/renew', ensureAuth, pmGate, async (req, res) => {
     if (idx < 0) return res.status(404).json({ ok: false, error: 'not_found' });
     const l = listings[idx];
     if (_lc(l.owner) !== pmEmail(req.user) && req.user.role !== 'owner') return res.status(403).json({ ok: false, error: 'not_your_listing' });
-    if ((l.status || 'active') === 'off' && !pmAuthorized(l)) return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
+    if ((l.status || 'active') === 'off' && !pmSellerAuthorized(l)) return res.status(400).json({ ok: false, error: 'seller_form_required', message: SELLER_FORM_MSG });
     const base = l.expiresAt && new Date(l.expiresAt) > new Date() ? new Date(l.expiresAt) : new Date();
     l.expiresAt = new Date(base.getTime() + LISTING_DAYS * 864e5).toISOString();
     l.renewedAt = new Date().toISOString(); l.renew5Sent = false; l.renew1Sent = false;
