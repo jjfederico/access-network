@@ -140,6 +140,22 @@ html.dark .bdg.pof{color:#E7C374!important;border-color:rgba(231,195,116,.32)!im
 .exf{font-size:11.5px;color:var(--mut);margin-top:8px}
 .mapnote{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:9px 14px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);max-width:calc(100% - 32px);text-align:center;z-index:2}
 .mp-early{background:var(--card2);border:1px solid var(--line2);border-radius:10px;padding:9px 12px;font-size:12.5px;color:var(--mut);margin-bottom:12px}
+.bkr{font-size:11.5px;color:var(--mut);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li-bkr{display:block;font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bdg.mlswait{background:rgba(180,136,46,.16);color:#8a6414}
+.wizbar{display:flex;gap:6px;margin:0 0 14px;overflow-x:auto}
+.wizbar .wz{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:7px;background:var(--card2);border:1px solid var(--line2);border-radius:10px;padding:7px 9px;font:inherit;font-size:12px;color:var(--mut);cursor:pointer;text-align:left}
+.wizbar .wz i{font-style:normal;flex:none;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--line2);color:var(--tx);font-weight:800;font-size:11px}
+.wizbar .wz span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wizbar .wz.on{border-color:var(--acc);color:var(--tx);font-weight:700}.wizbar .wz.on i{background:var(--acc);color:#fff}
+.wizbar .wz.done i{background:var(--acc2,#1C7A4E);color:#fff}
+@media(max-width:640px){.wizbar .wz span{display:none}.wizbar .wz{justify-content:center}.wizbar .wz.on span{display:inline}.wizbar .wz.on{flex:3 1 0}}
+.wtitle{display:flex;flex-direction:column;margin:0 0 10px}.wtitle b{font-size:15px}.wtitle span{font-size:12.5px;color:var(--mut)}
+.pinopt{align-items:flex-start!important;gap:9px;margin-top:8px}.pinopt input{margin-top:3px;flex:none}
+.pinopt>span{font-size:12.5px;line-height:1.45;color:var(--tx)}
+.pinsub{display:block;color:var(--mut);font-size:12px}
+.safest{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:6px;background:rgba(28,122,78,.14);color:#1C7A4E;margin-left:4px}
+.mlsfile{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line2)}
 .emptybig h3{margin:0 0 6px;font-size:19px;font-weight:800}
 .emptybig p{color:var(--mut);font-size:14px;line-height:1.5;max-width:44ch;margin:0 auto 18px}
 .emptybig .eb-act{display:flex;gap:9px;justify-content:center;flex-wrap:wrap}
@@ -877,6 +893,13 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
 <div class="mbg" id="mSubmit" onclick="if(event.target===this)close_('mSubmit')"><div class="modal wide">
   <div class="mhead"><h3 id="sTitle">Post a deal</h3><button class="x" onclick="close_('mSubmit')">×</button></div>
   <div class="mbody">
+    <div class="wizbar" id="wizBar" role="tablist" aria-label="Post a deal steps">
+      <button type="button" class="wz on" data-w="1" onclick="wizGo(1)"><i>1</i><span>Address &amp; type</span></button>
+      <button type="button" class="wz" data-w="2" onclick="wizGo(2)"><i>2</i><span>Numbers &amp; photos</span></button>
+      <button type="button" class="wz" data-w="3" onclick="wizGo(3)"><i>3</i><span>Distribution</span></button>
+      <button type="button" class="wz" data-w="4" onclick="wizGo(4)"><i>4</i><span>Seller &amp; MLS PIN</span></button>
+    </div>
+    <div class="wstep" data-w="1"><div class="wtitle"><b>Address &amp; type</b><span>Where it is and what it is.</span></div>
     <div class="rrbar" id="rrBar">
       <div class="rr-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg></div>
       <div class="rr-tx"><b>Auto-fill from a rent roll or OM</b><span>Upload a rent roll, operating statement, or OM (PDF, image, or CSV) — AI reads the numbers and fills the form. (This is the AI step — the Documents field below just attaches files.)</span></div>
@@ -896,6 +919,10 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
       <div class="f"><label>Asset type</label><select id="sType" onchange="syncDealFields()"></select></div>
       <div class="f"><label id="sPriceLabel">Asking price ($)</label><input id="sPrice" inputmode="decimal" placeholder="0"></div>
       <div class="f" id="sBasisWrap" style="display:none"><label>Rent basis</label><select id="sBasis" onchange="syncDealFields()"><option value="rent_mo">Total rent — $/month</option><option value="rent_psf">$ per SF / year</option></select></div>
+    </div>
+    </div>
+    <div class="wstep" data-w="2"><div class="wtitle"><b>Numbers &amp; photos</b><span>All optional — add what you have.</span></div>
+    <div class="fgrid">
       <div class="f"><label>Units</label><input id="sUnits" inputmode="numeric" placeholder="0"></div>
       <div class="f"><label>Cap rate (%)</label><input id="sCap" inputmode="decimal" placeholder="0"></div>
       <div class="f"><label>NOI ($)</label><input id="sNoi" inputmode="decimal" placeholder="0"></div>
@@ -920,6 +947,8 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
       <input type="file" id="sDocs" multiple onchange="uploadDocs()" style="font-size:13px;color:var(--mut)">
       <div id="sDocList" style="margin-top:8px;display:flex;flex-direction:column;gap:5px"></div>
     </div>
+    </div>
+    <div class="wstep" data-w="3"><div class="wtitle"><b>Distribution</b><span>Who sees it.</span></div>
     <div class="f full"><label>Distribution</label>
       <input type="hidden" id="sDist" value="broad">
       <div class="distbtns" id="distBtns">
@@ -927,6 +956,32 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
         <button type="button" class="distbtn" data-v="private" onclick="setDist('private')"><b>Private</b><span>Visible — intro needs your approval</span></button>
         <button type="button" class="distbtn" data-v="matched" onclick="setDist('matched')"><b>Matched only</b><span>Only members with a matching client need see it</span></button>
       </div>
+    </div>
+    <div class="f full"><input type="checkbox" id="sSoon" style="display:none">
+      <button type="button" class="soonbtn" id="soonBtn" onclick="toggleSoon()"><span class="soonbox"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span><b>Coming soon</b> <span style="color:var(--mut);font-weight:400">— pre-market; flag it as launching shortly</span></span></button>
+    </div>
+    <div class="f full" id="mlsZoneWrap" style="display:none;background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:11px 13px">
+      <label class="ck" style="align-items:flex-start;gap:9px"><input type="checkbox" id="sMlsAck" style="margin-top:3px"><span id="mlsZoneTxt" style="font-size:12.5px;line-height:1.45;color:var(--tx)">Posting a property in the Cape Cod &amp; Islands or Berkshire area on this network may count as public marketing under that area’s MLS rules. Confirm with your broker and your MLS before you post. AXESS does not determine whether a post satisfies or violates any MLS rule.</span></label>
+    </div>
+    </div>
+    <div class="wstep" data-w="4"><div class="wtitle"><b>Seller &amp; MLS PIN</b><span>Required before it goes live.</span></div>
+    <div class="f full" id="mlsPinWrap" style="background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:11px 13px"><label>MLS PIN <span class="hint">— required to go live</span></label>
+      <label class="ck pinopt"><input type="radio" name="sMlsPin" id="sMlsPinSoon" value="coming_soon" onchange="syncPin()"><span><b>Coming Soon in MLS PIN</b> <span class="safest">Safest</span><span class="pinsub">I’m entering it in MLS PIN as Coming Soon. No extra MLS PIN form.</span></span></label>
+      <label class="ck pinopt"><input type="radio" name="sMlsPin" id="sMlsPinFiled" value="filed" onchange="syncPin()"><span><b>Keep it off the MLS</b><span class="pinsub">The seller signs MLS PIN’s Non-MLS Listing Form. AXESS fills it in and emails it to you — you send it to MLS PIN.</span></span></label>
+      <label class="ck pinopt"><input type="radio" name="sMlsPin" id="sMlsPinNone" value="not_participant" onchange="syncPin()"><span><b>Not an MLS PIN subscriber</b><span class="pinsub">Neither I nor my brokerage subscribes to MLS PIN.</span></span></label>
+      <label class="ck pinopt" id="pinNotReqWrap" style="display:none"><input type="radio" name="sMlsPin" id="sMlsPinNotReq" value="not_required" onchange="syncPin()"><span><b>Not required for this property type</b><span class="pinsub">MLS PIN doesn’t require commercial, 5+ unit, or business listings to be submitted.</span></span></label>
+      <div id="mlsFileWrap" class="mlsfile" style="display:none">
+        <div class="fgrid">
+          <div class="f"><label for="sFStart">Listing agreement start</label><input type="date" id="sFStart" onchange="syncPin()"></div>
+          <div class="f"><label for="sFEnd">Listing agreement end</label><input type="date" id="sFEnd"></div>
+          <div class="f"><label for="sFOffice">MLS PIN Office ID</label><input id="sFOffice" autocomplete="off" maxlength="24"></div>
+          <div class="f"><label for="sFAgent">MLS PIN Agent ID</label><input id="sFAgent" autocomplete="off" maxlength="24"></div>
+          <div class="f"><label for="sFOwner1">Seller’s name <span class="hint">— printed on the form</span></label><input id="sFOwner1" autocomplete="off" maxlength="120" placeholder="If they sign in AXESS, their typed name is used"></div>
+          <div class="f"><label for="sFOwner2">Second owner <span class="hint">— optional</span></label><input id="sFOwner2" autocomplete="off" maxlength="120"></div>
+        </div>
+        <div id="mlsDueTxt" class="pinsub" style="margin-top:6px"></div>
+      </div>
+      <div style="font-size:12px;color:var(--mut);margin-top:8px;line-height:1.45">MLS PIN Rule 1.3 lets a listing stay off the MLS only if the seller signs MLS PIN’s Non-MLS Listing Form and it reaches MLS PIN within 24 hours of the listing agreement. Delayed listings (waiting to go into the MLS later) can’t be posted on AXESS. You and your broker are responsible for your MLS PIN filings.</div>
     </div>
     <div class="f full" id="authWrap"><label>Seller authorization <span class="hint">— required to go live · signed form or recorded consent</span></label>
       <div id="sAuthOnFile" style="font-size:12.5px;color:var(--acc2);margin:2px 0 6px"></div>
@@ -944,32 +999,23 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
         <ol id="cText" class="ctext"></ol>
         <label class="ck" style="align-items:flex-start;gap:9px;margin:8px 0"><input type="checkbox" id="cAgree" style="margin-top:3px;width:18px;height:18px"><span style="font-size:13.5px;font-weight:600">I am the owner of this property and I agree to the above.</span></label>
         <label for="cName" style="font-size:12px;color:var(--mut)">Type your full name</label><input id="cName" autocomplete="name" placeholder="Full name">
-        <button type="button" class="btn acc" style="margin-top:10px;width:100%" onclick="submitDeal()">I agree — record my consent</button>
+        <div style="font-size:12px;color:var(--mut);margin-top:8px">Your consent is recorded when you tap <b>Post deal</b>.</div>
       </div>
       <div id="authLink" class="authpane" style="display:none">
         <div class="cgrid"><div><label for="cSellerName" style="font-size:12px;color:var(--mut)">Seller’s name</label><input id="cSellerName" autocomplete="off" placeholder="Seller’s full name"></div><div><label for="cSellerEmail" style="font-size:12px;color:var(--mut)">Seller’s email</label><input id="cSellerEmail" type="email" autocomplete="off" placeholder="seller@email.com"></div></div>
         <div style="font-size:12px;color:var(--mut);margin-top:8px;line-height:1.45">AXESS emails the seller a secure link that works once and expires in 7 days. They see the address, asking price, your name and brokerage, and the consent text — no account needed. Until they consent, this listing is <b>Awaiting seller consent</b> and not visible to anyone else. You can resend the link.</div>
       </div>
     </div>
-    <div class="f full" id="mlsPinWrap" style="background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:11px 13px"><label>MLS PIN <span class="hint">— required to go live</span></label>
-      <label class="ck" style="align-items:flex-start;gap:9px;margin-top:6px"><input type="radio" name="sMlsPin" id="sMlsPinFiled" value="filed" style="margin-top:3px"><span style="font-size:12.5px;line-height:1.45;color:var(--tx)">I filed MLS PIN’s <b>Non-MLS Listing Form</b>, signed by the seller, within 24 hours of the listing agreement.</span></label>
-      <label class="ck" style="align-items:flex-start;gap:9px;margin-top:6px"><input type="radio" name="sMlsPin" id="sMlsPinNone" value="not_participant" style="margin-top:3px"><span style="font-size:12.5px;line-height:1.45;color:var(--tx)">I’m not an MLS PIN participant.</span></label>
-      <div style="font-size:12px;color:var(--mut);margin-top:8px;line-height:1.45">MLS PIN Rule 1.3 lets a listing stay off the MLS only if the seller signs that form and it reaches MLS PIN on time; MLS PIN can fine for a missed filing. Delayed listings (waiting to go into the MLS later) can’t be posted on AXESS. AXESS does not check MLS PIN filings — confirm with your broker.</div>
     </div>
-    <div class="f full" id="mlsZoneWrap" style="display:none;background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:11px 13px">
-      <label class="ck" style="align-items:flex-start;gap:9px"><input type="checkbox" id="sMlsAck" style="margin-top:3px"><span id="mlsZoneTxt" style="font-size:12.5px;line-height:1.45;color:var(--tx)">Posting a property in the Cape Cod &amp; Islands or Berkshire area on this network may count as public marketing under that area’s MLS rules. Confirm with your broker and your MLS before you post. AXESS does not determine whether a post satisfies or violates any MLS rule.</span></label>
-    </div>
-    <div class="f full"><input type="checkbox" id="sSoon" style="display:none">
-      <button type="button" class="soonbtn" id="soonBtn" onclick="toggleSoon()"><span class="soonbox"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span><b>Coming soon</b> <span style="color:var(--mut);font-weight:400">— pre-market; flag it as launching shortly</span></span></button>
-    </div>
-    <div class="mact"><span class="msg" id="sMsg"></span><button class="btn ghost" onclick="close_('mSubmit')">Cancel</button><button class="btn acc" id="sBtn" onclick="submitDeal()">Post deal</button></div>
+    <div class="mact"><span class="msg" id="sMsg"></span><button class="btn ghost" onclick="close_('mSubmit')">Cancel</button><button class="btn ghost" id="wBack" onclick="wizGo(WIZ-1)">Back</button><button class="btn acc" id="wNext" onclick="wizNext()">Next</button><button class="btn acc" id="sBtn" onclick="submitDeal()">Post deal</button></div>
   </div>
 </div></div>
 
 <!-- BUY BOX -->
 <div class="mbg" id="mBuy" onclick="if(event.target===this)close_('mBuy')"><div class="modal">
-  <div class="mhead"><h3>Post a client need</h3><button class="x" onclick="close_('mBuy')">×</button></div>
+  <div class="mhead"><h3 id="bTitle">Post a client need</h3><button class="x" onclick="close_('mBuy')">×</button></div>
   <div class="mbody">
+    <div id="bReplace" style="display:none;background:var(--card2);border:1px solid var(--line2);border-radius:9px;padding:9px 12px;font-size:12.5px;margin-bottom:12px">You already have a client need posted. Posting this one replaces it. <a href="#" onclick="openBuyBox('edit');return false;" style="color:var(--acc);font-weight:700">Edit your current need instead</a></div>
     <p style="color:var(--mut);font-size:13.5px;margin-bottom:14px">Posted anonymously to the board. Town/area, beds, baths, type, a price band, and a timeline — no name, no exact price, and do not write “motivated.”</p>
     <div class="fgrid">
       <div class="f"><label>Price band</label><select id="bBand"><option value="">— choose —</option><option value="under_500k">Under $500K</option><option value="500k_1m">$500K – $1M</option><option value="1m_2m">$1M – $2M</option><option value="2m_5m">$2M – $5M</option><option value="5m_plus">$5M+</option></select></div>
@@ -980,7 +1026,8 @@ html.dark .bdg.lease{color:#D9B368!important;background:rgba(180,136,46,.14)!imp
     <div class="f full"><label>Property types <span class="hint">— leave blank to match all</span></label><div id="bTypeChecks" style="display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:6px"></div></div>
     <details class="buydetails"><summary>Town / area <span class="hint">optional · matches all of Massachusetts by default</span></summary><div id="bSubChecks" style="display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;max-height:180px;overflow:auto"></div></details>
     <div class="f full"><label>Criteria / notes</label><textarea id="bNotes" rows="2" placeholder="Cash, 1031 buyer, value-add 6–20 units…"></textarea></div>
-    <div class="mact"><span class="msg" id="bMsg"></span><button class="btn ghost" id="bDelBtn" style="display:none;color:var(--bad);margin-right:auto" onclick="deleteBuyBox()">Delete need</button><button class="btn ghost" onclick="close_('mBuy')">Cancel</button><button class="btn acc" onclick="submitBuyBox()">Post client need</button></div>
+    <div class="mact"><span class="msg" id="bMsg"></span><button class="btn ghost" onclick="close_('mBuy')">Cancel</button><button class="btn acc" id="bPostBtn" onclick="submitBuyBox()">Post client need</button></div>
+    <div id="bDelRow" style="display:none;border-top:1px solid var(--line);margin-top:16px;padding-top:12px;text-align:left"><button class="btn link" id="bDelBtn" style="color:var(--bad);font-size:12.5px" onclick="deleteBuyBox()">Delete this client need…</button></div>
   </div>
 </div></div>
 
@@ -1123,8 +1170,49 @@ var AUTH_MODE='';
 var CONSENT_TEXT=null;
 var MLS_ZONE_CITIES={cape_islands:['barnstable','hyannis','falmouth','sandwich','bourne','mashpee','yarmouth','dennis','harwich','chatham','orleans','brewster','eastham','wellfleet','truro','provincetown','cape cod','nantucket','edgartown','oak bluffs','tisbury','vineyard haven','west tisbury','chilmark','aquinnah',"martha's vineyard",'marthas vineyard','marion','wareham','gosnold'],berkshire:['pittsfield','lenox','great barrington','lee','stockbridge','williamstown','north adams','adams','dalton','sheffield','egremont','monterey','new marlborough','sandisfield','otis','becket','hinsdale','peru','washington','cheshire','lanesborough','hancock','richmond','west stockbridge','alford','tyringham','new ashford','clarksburg','florida','savoy','windsor','cummington','middlefield']};
 function mlsZoneFor(city,area,address){var loc=((city||'')+' '+(area||'')+' '+(address||'')).toLowerCase();if(!loc.trim())return '';function inList(list){return list.some(function(c){return loc.indexOf(c)>=0;});}if(inList(MLS_ZONE_CITIES.cape_islands))return 'cape_islands';if(inList(MLS_ZONE_CITIES.berkshire))return 'berkshire';return '';}
-function mlsPinVal(){var a=$('sMlsPinFiled'),b=$('sMlsPinNone');return a&&a.checked?'filed':(b&&b.checked?'not_participant':'');}
-function setMlsPin(v){var a=$('sMlsPinFiled'),b=$('sMlsPinNone');if(a)a.checked=v==='filed';if(b)b.checked=v==='not_participant';}
+// MLS PIN choice. None is preselected; Coming Soon is listed first as the safest.
+var PIN_IDS={coming_soon:'sMlsPinSoon',filed:'sMlsPinFiled',not_participant:'sMlsPinNone',not_required:'sMlsPinNotReq'};
+function mlsPinVal(){for(var k in PIN_IDS){var el=$(PIN_IDS[k]);if(el&&el.checked)return k;}return '';}
+function setMlsPin(v){for(var k in PIN_IDS){var el=$(PIN_IDS[k]);if(el)el.checked=(k===v);}syncPin();}
+// Mirrors lib/mlsfiling.js: MLS PIN Rule 1.0(a) mandatory types (2–4 family; 5+ units is voluntary).
+function pinMandatory(){var t=($('sType')&&$('sType').value)||'';if(['Single-family','Condo','Condo / Conversion','Townhouse','Land','Development site'].indexOf(t)>=0)return true;
+  if(t==='Multifamily'){var n=parseInt((($('sUnits')&&$('sUnits').value)||'').replace(/[^0-9]/g,''),10);return !(n>=5);}return false;}
+function usDate(d){d=String(d||'');return /^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(5,7)+'/'+d.slice(8,10)+'/'+d.slice(0,4):'';}
+function syncPin(){
+  var nr=$('pinNotReqWrap'),mand=pinMandatory();
+  if(nr){nr.style.display=mand?'none':'';if(mand&&$('sMlsPinNotReq')&&$('sMlsPinNotReq').checked)$('sMlsPinNotReq').checked=false;}
+  var filed=mlsPinVal()==='filed',w=$('mlsFileWrap');if(w)w.style.display=filed?'':'none';
+  if(filed){if($('sFOffice')&&!$('sFOffice').value&&PROFILE&&PROFILE.mlsOfficeId)$('sFOffice').value=PROFILE.mlsOfficeId;if($('sFAgent')&&!$('sFAgent').value&&PROFILE&&PROFILE.mlsAgentId)$('sFAgent').value=PROFILE.mlsAgentId;}
+  var st=($('sFStart')&&$('sFStart').value)||'',t=$('mlsDueTxt');
+  if(t)t.innerHTML=st?('MLS PIN needs it within 24 hours of the start date — send it by <b>'+esc(usDate(pinDue(st)))+'</b>. The listing stays hidden from other members until you tap “I sent it”.'):'AXESS emails you the filled-in form once the seller’s authorization is on file. The listing stays hidden from other members until you tap “I sent it”.';
+  renderConsentPreview();
+}
+// Next day, skipping federal holidays and Patriots' Day (server is the source of truth).
+function pinDue(st){var d=new Date(st+'T12:00:00Z');function nth(y,m,wd,n){var f=new Date(Date.UTC(y,m,1)).getUTCDay();return 1+((wd-f+7)%7)+(n-1)*7;}
+  function hol(dt){var y=dt.getUTCFullYear(),m=dt.getUTCMonth(),day=dt.getUTCDate(),wd=dt.getUTCDay();var fx=[[0,1],[5,19],[6,4],[10,11],[11,25]];
+    for(var i=0;i<fx.length;i++){var o=new Date(Date.UTC(y,fx[i][0],fx[i][1])),ow=o.getUTCDay();if(m===fx[i][0]&&day===fx[i][1])return true;if(ow===6)o.setUTCDate(o.getUTCDate()-1);else if(ow===0)o.setUTCDate(o.getUTCDate()+1);if(o.getUTCMonth()===m&&o.getUTCDate()===day)return true;}
+    if(wd===1&&((m===0&&day===nth(y,0,1,3))||(m===1&&day===nth(y,1,1,3))||(m===3&&day===nth(y,3,1,3))||(m===8&&day===nth(y,8,1,1))||(m===9&&day===nth(y,9,1,2))))return true;
+    if(m===4&&wd===1&&day+7>31)return true;if(m===10&&wd===4&&day===nth(y,10,4,4))return true;return false;}
+  d.setUTCDate(d.getUTCDate()+1);while(hol(d))d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+function mlsFilingBody(){return {start:($('sFStart').value||''),end:($('sFEnd').value||''),officeId:($('sFOffice').value||'').trim(),agentId:($('sFAgent').value||'').trim(),owner1:($('sFOwner1').value||'').trim(),owner2:($('sFOwner2').value||'').trim()};}
+function setMlsFiling(f){f=f||{};var set=function(id,v){var el=$(id);if(el)el.value=v||'';};set('sFStart',f.start);set('sFEnd',f.end);set('sFOffice',f.officeId);set('sFAgent',f.agentId);set('sFOwner1',f.owner1);set('sFOwner2',f.owner2);}
+/* ── Post a deal: 4 steps ── */
+var WIZ=1;
+function wizGo(n){n=Math.max(1,Math.min(4,n||1));WIZ=n;
+  document.querySelectorAll('#mSubmit .wstep').forEach(function(el){el.style.display=(+el.getAttribute('data-w')===n)?'':'none';});
+  document.querySelectorAll('#wizBar .wz').forEach(function(b){var k=+b.getAttribute('data-w');b.classList.toggle('on',k===n);b.classList.toggle('done',k<n);b.setAttribute('aria-selected',k===n?'true':'false');});
+  if($('wBack'))$('wBack').style.display=n>1?'':'none';
+  if($('wNext'))$('wNext').style.display=n<4?'':'none';
+  if($('sBtn'))$('sBtn').style.display=(n===4||EDIT_ID)?'':'none';
+  if(n===4)syncPin();
+  var b=document.querySelector('#mSubmit .mbody');if(b)b.scrollTop=0;}
+function wizNext(){
+  if(WIZ===1){
+    if(!($('sCity').value||'').trim()){$('sMsg').textContent='Add the Massachusetts city.';return;}
+    if(!($('sSub').value||'').trim()){$('sMsg').textContent='Add a submarket.';return;}
+    if(!num(noComma('sPrice'))){$('sMsg').textContent='Add an asking price.';return;}
+  }
+  $('sMsg').textContent='';wizGo(WIZ+1);}
 function updateMlsZoneHint(){var wrap=$('mlsZoneWrap');if(!wrap)return;var zone=mlsZoneFor(($('sCity')&&$('sCity').value)||'',($('sSub')&&$('sSub').value)||'',($('sAddr')&&$('sAddr').value)||'');wrap.style.display=zone?'':'none';if(!zone&&$('sMlsAck'))$('sMlsAck').checked=false;}
 function stampBrokerage(){var el=$('sBrokerage');if(!el)return;el.value=(PROFILE&&PROFILE.brokerage)||'';}
 function initAddrAuto(){if(!MAPS_KEY)return;if(!window._pacCss){window._pacCss=1;var st=document.createElement('style');st.textContent='.pac-container{z-index:100001!important}';document.head.appendChild(st);}loadMaps(function(){document.querySelectorAll('input.gaddr').forEach(function(el){if(el._ac)return;el._ac=1;var ac=new google.maps.places.Autocomplete(el,{types:['address'],componentRestrictions:{country:'us'},fields:['formatted_address','address_components','geometry']});ac.addListener('place_changed',function(){var p=ac.getPlace();if(!p)return;if(p.formatted_address)el.value=p.formatted_address;if(el.id==='sAddr'){if(p.geometry&&p.geometry.location){SUBMIT_COORDS={lat:p.geometry.location.lat(),lng:p.geometry.location.lng()};}var c=p.address_components||[];function g(t){var x=c.find(function(a){return a.types.indexOf(t)>=0;});return x?x.long_name:'';}function gs(t){var x=c.find(function(a){return a.types.indexOf(t)>=0;});return x?x.short_name:'';}var city=g('locality')||g('sublocality')||g('postal_town');if(city&&$('sCity'))$('sCity').value=city;var nb=g('neighborhood')||g('sublocality');if(nb&&$('sSub')&&!$('sSub').value)$('sSub').value=nb;var stt=gs('administrative_area_level_1');if(stt){SUBMIT_STATE=String(stt).toUpperCase();if(SUBMIT_STATE&&SUBMIT_STATE!=='MA'){var msg=$('sMsg');if(msg)msg.textContent='AXESS listings must be in Massachusetts.';}}updateMlsZoneHint();}});});});}
@@ -1284,6 +1372,7 @@ function ggPrompt(){
 }
 
 /* ── visibility / gating ── */
+function mlsPending(d){return !!(d&&d.authz&&d.authz.mlsFiling&&d.authz.mlsFiling.pending);}
 function isMine(d){return d.byEmail&&ME.email&&d.byEmail.toLowerCase()===String(ME.email).toLowerCase();}
 function myIntro(dealId){return SENT.filter(function(x){return x.listingId===dealId;}).sort(function(a,b){return String(b.createdAt).localeCompare(String(a.createdAt));})[0];}
 function introLabel(s){return s==='approved'?'Approved':s==='declined'?'Declined':'Requested — awaiting seller';}
@@ -1478,6 +1567,7 @@ function dealCard(d){
   if(d.featured)badges+='<span class="bdg feat">★ Featured</span>';
   badges+=distBadge(d);
   if(isMine(d))badges+='<span class="bdg mine">Yours</span>';
+  if(mlsPending(d)&&(isMine(d)||ME.role==='owner'))badges+='<span class="bdg mlswait" title="Hidden from other members until you send MLS PIN the Non-MLS form and tap I sent it">MLS PIN form</span>';
   badges+=trustBadges(d.ownerVerified,d.ownerPof);
   var kp='';
   // Adaptive KPIs: income deals show Units/Cap; a house/condo shows Beds/Baths instead of empty dashes.
@@ -1508,6 +1598,7 @@ function dealCard(d){
     +(d.desc?('<div class="desc">'+esc(d.desc)+'</div>'):'')
     +(cells.length?('<div class="kpis" style="grid-template-columns:repeat('+cells.length+',1fr)">'+kp+'</div>'):'')
     +'<div class="foot"><div class="price">'+priceLabel(d)+'</div><div class="fr"><span class="ago">'+ago(d.at)+'</span></div></div>'
+    +(d.brokerage?'<div class="bkr">'+esc(d.brokerage)+'</div>':'')
     +'</div>';
 }
 // Dense list row (used by the "List" layout) — same click target, far less height.
@@ -1518,11 +1609,12 @@ function dealRow(d){
   if(d.featured)badges+='<span class="bdg feat">★</span>';
   if(d.photoCount)badges+='<span class="bdg">📷 '+d.photoCount+'</span>';
   if(isMine(d))badges+='<span class="bdg mine">Yours</span>';
+  if(mlsPending(d)&&(isMine(d)||ME.role==='owner'))badges+='<span class="bdg mlswait" title="Hidden from other members until you send MLS PIN the Non-MLS form and tap I sent it">MLS PIN form</span>';
   badges+=trustBadges(d.ownerVerified,d.ownerPof);
   var kpi=num(d.cap)?num(d.cap).toFixed(1)+'% cap':(num(d.units)?num(d.units)+' units':(num(d.beds)?num(d.beds)+' bd':''));
   return '<div class="drow-item" style="--tc:'+typeColor(d.type)+'" tabindex="0" role="button" onclick="openDetail(\''+d.id+'\')">'
     +'<span class="li-type">'+esc(d.type||'Deal')+'</span>'
-    +'<span class="li-sub">'+esc(d.submarket||'Greater Boston')+'</span>'
+    +'<span class="li-sub" title="'+esc(d.brokerage||'')+'">'+esc(d.submarket||'Greater Boston')+(d.brokerage?'<small class="li-bkr">'+esc(d.brokerage)+'</small>':'')+'</span>'
     +'<span class="li-addr">'+addrIcon(open)+(open?((d.addr&&esc(d.addr))||'Shown'):'Hidden')+'</span>'
     +'<span class="li-kpi">'+kpi+'</span>'
     +'<span class="li-price">'+priceLabel(d)+'</span>'
@@ -1803,6 +1895,7 @@ function openDetail(id){
     +'<div class="mbody">'
       +(d.status==='closed'?'<div class="reveal" style="background:rgba(30,122,82,.08);border-color:#1E7A52"><b style="color:#1E7A52">🎉 Marked closed'+(d.closedAt?(' · '+new Date(d.closedAt).toLocaleDateString()):'')+(num(d.closePrice)?(' · '+money(d.closePrice)):'')+'.</b> Counted in the network\'s closed-deal proof. Removed from the live feed.</div>':'')
       +(mine&&d.status==='live'&&!d.hasSellerForm&&!d.hasConsent?'<div class="reveal" style="background:var(--card);border-color:var(--bad)"><b style="color:var(--bad)">Not live — seller authorization required.</b> Other members can’t see this listing until the seller authorizes it: upload the seller-signed Non-MLS Listing Form, or record the seller’s consent in AXESS. Use ✎ Edit → Seller authorization.</div>':'')
+      +((mine||ME.role==='owner')&&mlsPending(d)?mlsPanel(d):'')
       +((mine||ME.role==='owner')&&d.status==='awaiting'?'<div class="reveal" style="background:var(--card);border-color:var(--gold)"><b style="color:var(--gold)">⏳ Awaiting seller consent — not live.</b> Nobody else can see this listing until the seller’s consent is recorded. '+((d.authz&&d.authz.request)?'<button class="btn ghost sm" style="margin-top:6px" onclick="resendConsent(\''+d.id+'\')">Resend consent link</button>':'Use ✎ Edit → Seller authorization to email the seller a link or record consent.')+'</div>':'')
       +((mine||ME.role==='owner')&&d.sellerRevoked&&d.status!=='awaiting'?'<div class="reveal" style="background:var(--card);border-color:var(--bad)"><b style="color:var(--bad)">Seller consent revoked — taken down.</b> It can go live again only with a new seller authorization (✎ Edit → Seller authorization).</div>':'')
       +((mine||ME.role==='owner')&&(d.authz&&(d.authz.consent||d.authz.form||d.authz.request))?'<div class="drow" style="display:block;margin:0 0 12px"><span style="display:block;margin-bottom:4px">Seller authorization</span><div style="font-size:13px;line-height:1.5">'+authSummary(d,false)+'</div>'+(ME.role==='owner'&&!d.sellerRevoked&&(d.authz.form||(d.authz.consent&&!d.authz.consent.revokedAt))?'<button class="btn ghost sm" style="margin-top:6px;color:var(--bad)" onclick="adminRevokeConsent(\''+d.id+'\')">Revoke on the seller’s request</button>':'')+'</div>':'')
@@ -2038,10 +2131,22 @@ function loadConsentText(){
 function renderConsentPreview(){
   if($('cAddr'))$('cAddr').textContent=(($('sAddr')&&$('sAddr').value)||'').trim()||'Add the address above';
   if($('cPrice')){var p=noComma('sPrice');$('cPrice').textContent=num(p)?(moneyFull(p)+(dealBasis()==='rent_mo'?' / month':dealBasis()==='rent_psf'?' / sq ft / yr':'')):'Add the asking price above';}
-  if($('cText')&&CONSENT_TEXT)$('cText').innerHTML=(CONSENT_TEXT.text||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join('');
+  if($('cText')&&CONSENT_TEXT)$('cText').innerHTML=(CONSENT_TEXT.text||[]).concat(mlsPinVal()==='filed'?(CONSENT_TEXT.sellerFormText||[]):[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join('');
 }
 function fmtWhen(iso){try{return new Date(iso).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
 // One line describing how a listing is authorized (poster/admin only).
+function mlsPanel(d){var f=d.authz.mlsFiling;
+  var h='<div class="reveal" style="background:var(--card);border-color:'+(f.late?'var(--bad)':'var(--gold)')+'"><b style="color:'+(f.late?'var(--bad)':'var(--gold)')+'">'+(f.late?'⚠ MLS PIN form is late — not live.':'⏳ Waiting on the MLS PIN form — not live.')+'</b> ';
+  if(f.waitingOnSeller||!f.formEmailedAt)h+='AXESS emails you MLS PIN’s Non-MLS Listing Form, filled in, as soon as the seller’s authorization is on file.';
+  else h+='We emailed you the filled-in form '+esc(fmtWhen(f.formEmailedAt))+'. Email it to <b>support@mlspin.com</b> from your own email, CC <b>info@axessre.com</b>, by <b>'+esc(usDate(f.dueDate))+'</b>. Then tap “I sent it” — the listing goes live for other members.'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn acc sm" onclick="mlsSent(\''+d.id+'\')">I sent it</button><a class="btn ghost sm" href="/api/pm/listing/'+encodeURIComponent(d.id)+'/mls-form" download>Download the form</a></div>';
+  return h+'</div>';}
+async function mlsSent(id){
+  var yes=await uiDialog({title:'Did you send the form to MLS PIN?',body:'Confirm you emailed the signed Non-MLS Listing Form to support@mlspin.com (with info@axessre.com copied). The listing then goes live for other members.',ok:'Yes, I sent it'});
+  if(!yes)return;
+  api('/api/pm/listing/mls-sent',{id:id,confirm:true}).then(function(j){
+    if(j&&j.ok){close_('mDetail');loadAll();uiAlert(j.live?'Thanks — the listing is now live for other members.':'Thanks — recorded.');}
+    else uiAlert((j&&j.message)||'Could not save — try again.');});}
 function authSummary(d,inForm){
   var a=d.authz;if(!a)return d.hasSellerForm?'Seller-signed form on file ✓':'';
   var out=[];
@@ -2101,9 +2206,10 @@ function submitDeal(){
     lat:(SUBMIT_COORDS?SUBMIT_COORDS.lat:''),lng:(SUBMIT_COORDS?SUBMIT_COORDS.lng:''),state:'MA',
     sellerForm:SUBMIT_SELLER_FORM||undefined,mlsZoneAck:!!($('sMlsAck')&&$('sMlsAck').checked),mlsPinAck:mlsPinVal()||undefined};
   if(editing)body.id=EDIT_ID;
-  if(!body.city){$('sMsg').textContent='Add the Massachusetts city.';return;}
-  if(!body.area){$('sMsg').textContent='Add a submarket.';return;}
-  if(!num(body.price)){$('sMsg').textContent='Add an asking price.';return;}
+  if(body.mlsPinAck==='filed')body.mlsFiling=mlsFilingBody();
+  if(!body.city){wizGo(1);$('sMsg').textContent='Add the Massachusetts city.';return;}
+  if(!body.area){wizGo(1);$('sMsg').textContent='Add a submarket.';return;}
+  if(!num(body.price)){wizGo(1);$('sMsg').textContent='Add an asking price.';return;}
   if(!(PROFILE&&PROFILE.brokerage)){$('sMsg').textContent='Add your licensed Massachusetts brokerage in Profile before posting.';return;}
   if(AUTH_MODE==='owner'){
     if(!body.address){$('sMsg').textContent='Add the property address — your consent covers this address and asking price.';return;}
@@ -2119,7 +2225,12 @@ function submitDeal(){
   }else if(AUTH_MODE==='upload'&&!SUBMIT_SELLER_FORM&&!(cur&&cur.hasSellerForm)){$('sMsg').textContent='Choose the seller-signed form to upload.';return;}
   var onFile=SUBMIT_SELLER_FORM||(cur&&(cur.hasSellerForm||cur.hasConsent||cur.status==='awaiting'||(cur.authz&&cur.authz.consent&&!cur.authz.consent.revokedAt)));
   if(keepStatus==='active'&&!body.consent&&!onFile){$('sMsg').textContent='Choose how the seller authorizes this listing: upload the signed form, sign in AXESS now, or email the seller a consent link.';return;}
-  if(keepStatus==='active'&&!body.mlsPinAck&&!(cur&&cur.authz&&cur.authz.mlsPinAck)){$('sMsg').textContent='Confirm MLS PIN: you filed the Non-MLS Listing Form within 24 hours, or you’re not an MLS PIN participant.';return;}
+  if(keepStatus==='active'&&!body.mlsPinAck&&!(cur&&cur.authz&&cur.authz.mlsPinAck)){wizGo(4);$('sMsg').textContent='Choose how this listing handles MLS PIN.';return;}
+  if(body.mlsFiling){var mf=body.mlsFiling;
+    if(!mf.start||!mf.end){wizGo(4);$('sMsg').textContent='Add the listing agreement’s start and end dates.';return;}
+    if(mf.end<=mf.start){wizGo(4);$('sMsg').textContent='The listing agreement’s end date must be after its start date.';return;}
+    if(!mf.officeId||!mf.agentId){wizGo(4);$('sMsg').textContent='Add your MLS PIN Office ID and Agent ID.';return;}
+    if(AUTH_MODE==='upload'&&!mf.owner1){wizGo(4);$('sMsg').textContent='Add the seller’s name to print on the MLS PIN form.';return;}}
   if(mlsZoneFor(body.city,body.area,body.address)&&!body.mlsZoneAck){$('sMsg').textContent='Confirm the Cape / Berkshire MLS note with your broker before posting.';return;}
   $('sMsg').textContent=editing?'Saving…':'Posting…';
   if(submitDeal._busy)return; submitDeal._busy=true; setTimeout(function(){submitDeal._busy=false;},5000);
@@ -2133,6 +2244,7 @@ function submitDeal(){
       if(j.demoLink)demoSellerLink(j.demoLink);
       else if(j.consentSentTo)uiAlert('Consent link sent to '+j.consentSentTo+'. The listing stays “Awaiting seller consent” — not visible to anyone else — until they agree. We’ll notify you the moment they do.');
       else if(j.lapsed)uiAlert('Saved. The address or asking price changed, so the seller’s consent no longer covers this listing. It’s now “Awaiting seller consent” and hidden until consent is recorded again (✎ Edit → Seller authorization).');
+      else if(j.mlsFiling&&j.mlsFiling.pending&&j.mlsFiling.formEmailedAt)uiAlert('Saved. We emailed you MLS PIN’s Non-MLS Listing Form, filled in. Send it to support@mlspin.com from your email (CC info@axessre.com) by '+usDate(j.mlsFiling.dueDate)+', then tap “I sent it” on the listing. Until then it stays hidden from other members.');
       else if(body.consent&&body.consent.mode==='owner'&&j.ok)uiAlert('Your consent is recorded and the listing is live. A confirmation with a link to revoke is in your email.');
     },800);
   });
@@ -2483,8 +2595,8 @@ function openAdmin(){
       return '<div class="reqrow"><div class="grow"><b>'+esc(d.submarket||'Deal')+'</b> <span style="color:var(--mut)">· '+money(d.price)+' · '+esc(d.by||d.byEmail)+'</span>'+(d.featured?' <span class="pill req" style="background:var(--gold);color:var(--bg)">★</span>':'')+(d.expired?' <span class="pill dec">Expired</span>':'')+(d.status==='mls'?' <span class="pill dec">On MLS</span>':'')+(d.status==='awaiting'?' <span class="pill req">Awaiting seller consent</span>':'')+'<div style="color:var(--mut2);font-size:11.5px;margin-top:3px">'+(authSummary(d,false)||'<span style="color:var(--bad)">No seller authorization on file</span>')+'</div></div><button class="btn ghost sm" onclick="close_(\'mAdmin\');openDetail(\''+d.id+'\')">Open</button><button class="btn '+(d.featured?'ghost':'acc')+' sm" onclick="adminFeature(\''+d.id+'\','+(!d.featured)+')">'+(d.featured?'Unfeature':'Feature')+'</button></div>';
     }).join(''):'<div class="empty">No deals.</div>';
     $('mAdmin').innerHTML='<div class="modal wide"><div class="mhead"><h3>Admin</h3><button class="x" onclick="close_(\'mAdmin\')">×</button></div><div class="mbody">'
-      +'<div class="tabs"><span class="tab on" onclick="admTab(\'r\')" id="admTabR">Requests'+((rj.pending)?(' <span class="pill req">'+rj.pending+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'m\')" id="admTabM">Members'+((mj.pending)?(' <span class="pill req">'+mj.pending+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'i\')" id="admTabI">Sign-up links'+(invites.length?(' <span class="pill req">'+invites.length+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'x\')" id="admTabX">Reports'+((xj.open)?(' <span class="pill req">'+xj.open+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'a\')" id="admTabA">Admissions log</span><span class="tab" onclick="admTab(\'c\')" id="admTabC">Seller consents</span><span class="tab" onclick="admTab(\'d\')" id="admTabD">Deals</span></div>'
-      +'<div id="admRequests">'+reqRows+'</div><div id="admMembers" style="display:none">'+susBox+'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="color:var(--mut);font-size:12px">Full member list with marketing opt-in status.</span><a class="btn ghost sm" href="/api/pm/admin/export.csv" download="axess-members.csv">⬇ Export members (CSV)</a></div>'+memRows+'</div><div id="admInvites" style="display:none">'+invRows+'</div><div id="admReports" style="display:none">'+adminReportRows((xj&&xj.reports)||[])+'</div><div id="admAdmissions" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every admission decision: date, applicant, criteria checked, license verification result, and decision — with the stated cause for any denial. Admin-only.</div>'+admRows+'</div><div id="admConsents" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every seller authorization — uploaded form, owner consent in AXESS, or seller consent by emailed link — with who, when, the consent text version, IP and device, plus links sent and revocations. Admin-only.</div>'+adminConsentRows(cj)+'</div><div id="admDeals" style="display:none">'+dealRows+'</div>'
+      +'<div class="tabs"><span class="tab on" onclick="admTab(\'r\')" id="admTabR">Requests'+((rj.pending)?(' <span class="pill req">'+rj.pending+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'m\')" id="admTabM">Members'+((mj.pending)?(' <span class="pill req">'+mj.pending+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'i\')" id="admTabI">Sign-up links'+(invites.length?(' <span class="pill req">'+invites.length+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'x\')" id="admTabX">Reports'+((xj.open)?(' <span class="pill req">'+xj.open+'</span>'):'')+'</span><span class="tab" onclick="admTab(\'a\')" id="admTabA">Admissions log</span><span class="tab" onclick="admTab(\'c\')" id="admTabC">Seller consents</span><span class="tab" onclick="admTab(\'f\')" id="admTabF">MLS PIN forms</span><span class="tab" onclick="admTab(\'d\')" id="admTabD">Deals</span></div>'
+      +'<div id="admRequests">'+reqRows+'</div><div id="admMembers" style="display:none">'+susBox+'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="color:var(--mut);font-size:12px">Full member list with marketing opt-in status.</span><a class="btn ghost sm" href="/api/pm/admin/export.csv" download="axess-members.csv">⬇ Export members (CSV)</a></div>'+memRows+'</div><div id="admInvites" style="display:none">'+invRows+'</div><div id="admReports" style="display:none">'+adminReportRows((xj&&xj.reports)||[])+'</div><div id="admAdmissions" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every admission decision: date, applicant, criteria checked, license verification result, and decision — with the stated cause for any denial. Admin-only.</div>'+admRows+'</div><div id="admConsents" style="display:none"><div style="color:var(--mut);font-size:12px;margin-bottom:10px">Every seller authorization — uploaded form, owner consent in AXESS, or seller consent by emailed link — with who, when, the consent text version, IP and device, plus links sent and revocations. Admin-only.</div>'+adminConsentRows(cj)+'</div><div id="admFilings" style="display:none"><div class="empty">Loading…</div></div><div id="admDeals" style="display:none">'+dealRows+'</div>'
       +'<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">'
         +'<div style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:7px">Smart-match digest</div>'
         +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost sm" onclick="adminDigest(true)">Preview</button><button class="btn acc sm" onclick="adminDigest(false)">Send digest now</button><span id="digMsg" style="font-size:12.5px;color:var(--mut)"></span></div>'
@@ -2504,7 +2616,15 @@ function openAdmin(){
     open_('mAdmin');adminBillingLoad();adminBackupLoad();adminCspLoad();
   });
 }
-function admTab(t){var ac=$('admConsents');if(ac)ac.style.display=t==='c'?'':'none';var tc=$('admTabC');if(tc)tc.classList.toggle('on',t==='c');var ax=$('admReports');if(ax)ax.style.display=t==='x'?'':'none';var tx=$('admTabX');if(tx)tx.classList.toggle('on',t==='x');var aa=$('admAdmissions');if(aa)aa.style.display=t==='a'?'':'none';var ta=$('admTabA');if(ta)ta.classList.toggle('on',t==='a');$('admRequests').style.display=t==='r'?'':'none';$('admMembers').style.display=t==='m'?'':'none';var ai=$('admInvites');if(ai)ai.style.display=t==='i'?'':'none';$('admDeals').style.display=t==='d'?'':'none';$('admTabR').classList.toggle('on',t==='r');$('admTabM').classList.toggle('on',t==='m');var ti=$('admTabI');if(ti)ti.classList.toggle('on',t==='i');$('admTabD').classList.toggle('on',t==='d');}
+function admTab(t){var af=$('admFilings');if(af)af.style.display=t==='f'?'':'none';var tf=$('admTabF');if(tf)tf.classList.toggle('on',t==='f');if(t==='f')loadAdmFilings();var ac=$('admConsents');if(ac)ac.style.display=t==='c'?'':'none';var tc=$('admTabC');if(tc)tc.classList.toggle('on',t==='c');var ax=$('admReports');if(ax)ax.style.display=t==='x'?'':'none';var tx=$('admTabX');if(tx)tx.classList.toggle('on',t==='x');var aa=$('admAdmissions');if(aa)aa.style.display=t==='a'?'':'none';var ta=$('admTabA');if(ta)ta.classList.toggle('on',t==='a');$('admRequests').style.display=t==='r'?'':'none';$('admMembers').style.display=t==='m'?'':'none';var ai=$('admInvites');if(ai)ai.style.display=t==='i'?'':'none';$('admDeals').style.display=t==='d'?'':'none';$('admTabR').classList.toggle('on',t==='r');$('admTabM').classList.toggle('on',t==='m');var ti=$('admTabI');if(ti)ti.classList.toggle('on',t==='i');$('admTabD').classList.toggle('on',t==='d');}
+// Listings kept off the MLS with MLS PIN's Non-MLS form: who still has to send it.
+function loadAdmFilings(){var el=$('admFilings');if(!el)return;
+  api('/api/pm/admin/mls-filings').then(function(j){var f=(j&&j.filings)||[];
+    var st=function(x){return x.switchedTo?'<span class="pill dec">Switched to '+esc(x.switchedTo.replace(/_/g,' '))+'</span>':x.agentSentAt?'<span class="pill appr">Sent '+esc(fmtWhen(x.agentSentAt))+(x.agentSentLate?' · late':'')+'</span>':x.waitingOnSeller||!x.formEmailedAt?'<span class="pill req">Waiting on seller</span>':x.late?'<span class="pill dec" style="background:var(--bad);color:#fff">Late — not sent</span>':'<span class="pill req">Not sent yet</span>';};
+    el.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><span style="color:var(--mut);font-size:12px">Agents send the form to MLS PIN themselves and copy info@axessre.com. A listing stays hidden until its agent taps “I sent it”. Reminders go out at 3 hours, 12 hours, then daily.</span><button class="btn ghost sm" onclick="runMlsReminders()">Send due reminders now</button></div>'
+      +(f.length?f.map(function(x){return '<div class="reqrow"><div class="grow"><b>'+esc(x.address||x.listingId)+'</b> '+st(x)+'<div style="color:var(--mut);font-size:12.5px;margin-top:3px">'+esc(x.agent||x.agentEmail)+' · '+esc(x.brokerage||'')+' · Office '+esc(x.officeId)+' · Agent '+esc(x.agentId)+'</div><div style="color:var(--mut2);font-size:11.5px">Agreement '+esc(usDate(x.start))+' – '+esc(usDate(x.end))+' · due '+esc(usDate(x.dueDate))+' · '+x.reminders+' reminder'+(x.reminders===1?'':'s')+'</div></div></div>';}).join(''):'<div class="empty">No listings kept off the MLS with the Non-MLS form yet.</div>');
+  });}
+function runMlsReminders(){api('/api/pm/admin/mls-filings/run',{}).then(function(j){if(j&&j.ok)loadAdmFilings();else uiAlert('Could not run — try again.');});}
 async function adminRevokeConsent(id){
   var note=await uiDialog({title:'Revoke seller authorization',body:'Use this when the seller contacts AXESS to revoke. The listing is taken down and the revocation is logged. Note (who asked, how):',input:true,ok:'Revoke and take down',danger:true,required:'Add a short note.'});
   if(note===null)return;
@@ -2718,7 +2838,7 @@ function renderActivity(){
   var b=$('actBody'),h='';
   if(ACTTAB==='mydeals'){
     var mine=LISTINGS.filter(isMine);
-    h=mine.length?mine.map(function(d){var reqs=INBOUND.filter(function(x){return x.listingId===d.id&&x.status==='pending';}).length;return '<div class="reqrow"><div class="grow"><b>'+esc(d.submarket||'Deal')+'</b> <span style="color:var(--mut)">· '+esc(d.type||'')+' · '+money(d.price)+'</span>'+(d.status==='off'?' <span class="pill dec">Withdrawn</span>':'')+(d.status==='mls'?' <span class="pill dec" style="background:var(--gold);color:var(--bg)">Moved to MLS</span>':'')+(d.status==='live'&&!d.hasSellerForm&&!d.hasConsent?' <span class="pill dec" title="Not visible to other members until the seller authorizes it: signed form or recorded consent">Needs seller authorization</span>':'')+(d.status==='awaiting'?' <span class="pill req" title="Not visible to other members until the seller’s consent is recorded">Awaiting seller consent</span>':'')+(d.sellerRevoked&&d.status!=='awaiting'?' <span class="pill dec">Seller revoked consent</span>':'')+(reqs?(' <span class="pill req">'+reqs+' pending intro'+(reqs>1?'s':'')+'</span>'):'')+'</div><button class="btn ghost sm" onclick="openDetail(\''+d.id+'\')">Open</button></div>';}).join(''):'<div class="empty">You haven\'t posted a deal yet.</div>';
+    h=mine.length?mine.map(function(d){var reqs=INBOUND.filter(function(x){return x.listingId===d.id&&x.status==='pending';}).length;return '<div class="reqrow"><div class="grow"><b>'+esc(d.submarket||'Deal')+'</b> <span style="color:var(--mut)">· '+esc(d.type||'')+' · '+money(d.price)+'</span>'+(d.status==='off'?' <span class="pill dec">Withdrawn</span>':'')+(d.status==='mls'?' <span class="pill dec" style="background:var(--gold);color:var(--bg)">Moved to MLS</span>':'')+(d.status==='live'&&!d.hasSellerForm&&!d.hasConsent?' <span class="pill dec" title="Not visible to other members until the seller authorizes it: signed form or recorded consent">Needs seller authorization</span>':'')+(d.status==='awaiting'?' <span class="pill req" title="Not visible to other members until the seller’s consent is recorded">Awaiting seller consent</span>':'')+(mlsPending(d)?' <span class="pill req" title="Not visible to other members until you send MLS PIN the Non-MLS form and tap I sent it">'+(d.authz.mlsFiling.late?'MLS PIN form late':'MLS PIN form not sent')+'</span>':'')+(d.sellerRevoked&&d.status!=='awaiting'?' <span class="pill dec">Seller revoked consent</span>':'')+(reqs?(' <span class="pill req">'+reqs+' pending intro'+(reqs>1?'s':'')+'</span>'):'')+'</div><button class="btn ghost sm" onclick="openDetail(\''+d.id+'\')">Open</button></div>';}).join(''):'<div class="empty">You haven\'t posted a deal yet.</div>';
   } else if(ACTTAB==='requests'){
     h=INBOUND.length?INBOUND.map(function(x){var sub=x.listing?(x.listing.area||x.listing.city||''):'';return '<div class="reqrow"><div class="grow"><b>'+esc(x.buyerName||x.buyer||'Buyer')+'</b> '+trustBadges(x.buyerVerified,x.buyerPof)+' '+pill(x.status)+'<div style="color:var(--mut);font-size:12.5px;margin-top:4px">'+esc(sub)+' · '+esc(x.message||'(no note)')+'</div></div>'+(x.status==='pending'?'<button class="btn acc sm" onclick="setIntro(\''+x.id+'\',\'approved\')">Approve</button><button class="btn ghost sm" onclick="setIntro(\''+x.id+'\',\'declined\')">Decline</button>':(x.status==='approved'?'<button class="btn acc sm" onclick="close_(\'mActivity\');openThread(\''+escJS(x.buyer)+'\',\''+escJS(x.listingId||'')+'\')">💬 Deal room</button>':'<span style="color:var(--mut);font-size:12px">'+esc(x.buyer||'')+'</span>'))+'</div>';}).join(''):'<div class="empty">No introduction requests yet.</div>';
   } else if(ACTTAB==='sent'){
@@ -2726,7 +2846,7 @@ function renderActivity(){
   } else {
     var x=BUYBOX;
     var bandLbl=x?(({under_500k:'Under $500K','500k_1m':'$500K – $1M','1m_2m':'$1M – $2M','2m_5m':'$2M – $5M','5m_plus':'$5M+'})[x.priceBand]||'Any price band'):'';
-    h=x?('<div class="reqrow"><div class="grow"><b>'+esc(x.propType||'Any type')+'</b> <span style="color:var(--mut)">· '+esc(bandLbl)+'</span><div style="color:var(--mut);font-size:12.5px;margin-top:4px">'+esc(x.markets||'')+(x.notes?(' · '+esc(x.notes)):'')+'</div></div><button class="btn ghost sm" onclick="close_(\'mActivity\');openBuyBox()">Edit</button><button class="btn ghost sm" style="color:var(--bad)" onclick="deleteBuyBox()">Delete</button></div>'):'<div class="empty">No client needs posted yet. <button class="btn link" onclick="close_(\'mActivity\');openBuyBox()">Post one →</button></div>';
+    h=x?('<div class="reqrow"><div class="grow"><b>'+esc(x.propType||'Any type')+'</b> <span style="color:var(--mut)">· '+esc(bandLbl)+'</span><div style="color:var(--mut);font-size:12.5px;margin-top:4px">'+esc(x.markets||'')+(x.notes?(' · '+esc(x.notes)):'')+'</div></div><button class="btn ghost sm" onclick="close_(\'mActivity\');openBuyBox(\'edit\')">Edit</button><button class="btn ghost sm" style="color:var(--bad)" onclick="deleteBuyBox()">Delete</button></div>'):'<div class="empty">No client needs posted yet. <button class="btn link" onclick="close_(\'mActivity\');openBuyBox()">Post one →</button></div>';
     if(x){
       h+='<div class="shead" style="margin:16px 0 6px"><h2 style="font-size:15px">Live deals matching your clients\' needs <span style="color:var(--gold)">'+BBMATCHES.length+'</span></h2></div>';
       h+=BBMATCHES.length?BBMATCHES.map(function(d){return '<div class="reqrow" style="cursor:pointer" onclick="close_(\'mActivity\');openDetail(\''+d.id+'\')"><div class="grow"><b>'+esc(d.submarket||'Deal')+'</b> <span style="color:var(--mut)">· '+esc(d.type||'')+' · '+money(d.price)+(num(d.cap)?(' · '+num(d.cap).toFixed(1)+'% cap'):'')+'</span></div><span style="color:var(--acc2);font-size:12px">View →</span></div>';}).join(''):'<div class="empty" style="padding:16px">No live deals match yet — you\'ll get an alert the moment one is posted.</div>';
@@ -2904,9 +3024,10 @@ function resetSubmitForm(){
   if($('sType'))$('sType').value=(TYPES[0]||'');
   setDist('broad');setSoon(false);
   SUBMIT_DOCS=[];SUBMIT_PHOTOS=[];SUBMIT_COORDS=null;SUBMIT_STATE='MA';SUBMIT_SELLER_FORM=null;
+  setMlsFiling(null);
   resetAuth();stampBrokerage();updateMlsZoneHint();renderSellerForm();
 }
-function openSubmit(){EDIT_ID=null;resetSubmitForm();if($('sTitle'))$('sTitle').textContent='Post a deal';if($('sBtn'))$('sBtn').textContent='Post deal';if($('sMsg'))$('sMsg').textContent='';
+function openSubmit(){EDIT_ID=null;resetSubmitForm();wizGo(1);if($('sTitle'))$('sTitle').textContent='Post a deal';if($('sBtn'))$('sBtn').textContent='Post deal';if($('sMsg'))$('sMsg').textContent='';
   fillFilters();attachMoney(['sPrice','sNoi','sGross','sVac','sTax','sExp','sSf']);syncDealFields();initAddrAuto();initPhotoDrop();renderPhotoList();renderSellerForm();stampBrokerage();open_('mSubmit');}
 // Edit an existing deal — same form, prefilled, saved back to the same id.
 function openEdit(id){
@@ -2922,11 +3043,12 @@ function openEdit(id){
   set('sGross',fmtMoneyStr(d.gross));set('sVac',fmtMoneyStr(d.vac));set('sTax',fmtMoneyStr(d.tax));set('sExp',fmtMoneyStr(d.exp));
   set('sSf',fmtMoneyStr(d.sf));set('sBeds',d.beds);set('sBaths',d.baths);set('sYb',d.yb);
   set('sDesc',d.desc);setDist((d.dist==='pocket'?'matched':(d.dist||'broad')));setSoon(!!d.soon);
-  if($('sHideAddr'))$('sHideAddr').checked=!!d.hideAddress;if($('sSoon'))$('sSoon').checked=!!d.soon;setMlsPin(d.authz&&d.authz.mlsPinAck?d.authz.mlsPinAck.choice:'');
+  if($('sHideAddr'))$('sHideAddr').checked=!!d.hideAddress;if($('sSoon'))$('sSoon').checked=!!d.soon;setMlsFiling(d.authz&&d.authz.mlsFiling);setMlsPin(d.authz&&d.authz.mlsPinAck?d.authz.mlsPinAck.choice:'');
   SUBMIT_DOCS=Array.isArray(d.docs)?d.docs.slice():[];
   SUBMIT_PHOTOS=Array.isArray(d.photos)?d.photos.slice():[];
   SUBMIT_COORDS=(d.lat&&d.lng)?{lat:d.lat,lng:d.lng}:null;SUBMIT_STATE='MA';SUBMIT_SELLER_FORM=null;
   resetAuth();stampBrokerage();updateMlsZoneHint();if($('sMlsAck'))$('sMlsAck').checked=false;
+  wizGo(1);
   if($('sTitle'))$('sTitle').textContent='Edit deal';if($('sBtn'))$('sBtn').textContent='Save changes';if($('sMsg'))$('sMsg').textContent='';
   attachMoney(['sPrice','sNoi','sGross','sVac','sTax','sExp','sSf']);syncDealFields();initAddrAuto();initPhotoDrop();renderPhotoList();renderSellerForm();open_('mSubmit');
 }
@@ -2939,15 +3061,22 @@ async function deleteBuyBox(){
     else uiAlert((j&&j.message)||'Could not delete — try again.');
   });
 }
-function openBuyBox(){
-  if($('bDelBtn'))$('bDelBtn').style.display=BUYBOX?'':'none';
-  buildChecks('bTypeChecks',TYPES,BUYBOX?BUYBOX.propType:'');
-  buildChecks('bSubChecks',MARKETS.MA.regions.filter(function(r){return r.k!=='all'&&!r.other;}).map(function(r){return r.name;}),BUYBOX?BUYBOX.markets:'');
-  if($('bBand'))$('bBand').value=(BUYBOX&&BUYBOX.priceBand)||'';
-  if($('bTimeline'))$('bTimeline').value=(BUYBOX&&BUYBOX.timeline)||'';
-  if($('bBeds'))$('bBeds').value=(BUYBOX&&BUYBOX.beds)||'';
-  if($('bBaths'))$('bBaths').value=(BUYBOX&&BUYBOX.baths)||'';
-  if($('bNotes'))$('bNotes').value=(BUYBOX&&BUYBOX.notes)||'';
+// "Post a client need" always opens blank; editing is a separate action
+// (My activity → Edit). Each member has one need, so posting replaces it.
+function openBuyBox(mode){
+  var X=(mode==='edit'&&BUYBOX)?BUYBOX:null;
+  if($('bTitle'))$('bTitle').textContent=X?'Edit your client need':'Post a client need';
+  if($('bPostBtn'))$('bPostBtn').textContent=X?'Save changes':'Post client need';
+  if($('bDelRow'))$('bDelRow').style.display=X?'':'none';
+  if($('bReplace'))$('bReplace').style.display=(!X&&BUYBOX)?'':'none';
+  buildChecks('bTypeChecks',TYPES,X?X.propType:'');
+  buildChecks('bSubChecks',MARKETS.MA.regions.filter(function(r){return r.k!=='all'&&!r.other;}).map(function(r){return r.name;}),X?X.markets:'');
+  if($('bBand'))$('bBand').value=(X&&X.priceBand)||'';
+  if($('bTimeline'))$('bTimeline').value=(X&&X.timeline)||'';
+  if($('bBeds'))$('bBeds').value=(X&&X.beds)||'';
+  if($('bBaths'))$('bBaths').value=(X&&X.baths)||'';
+  if($('bNotes'))$('bNotes').value=(X&&X.notes)||'';
+  if($('bMsg'))$('bMsg').textContent='';
   open_('mBuy');
 }
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){['mSubmit','mBuy','mDetail','mActivity','mIntro','mMsgs','mContact','mNotifs','mMarket','mBoard','mProfile','mNotifSet','mAdmin','mDirectory'].forEach(close_);mcClose();close_acct();close_nav();}});

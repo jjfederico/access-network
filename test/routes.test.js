@@ -42,7 +42,7 @@ const member = { email: 'agent@example.com', role: 'member', status: 'approved' 
 
   // ── seller authorization on the listing write path ───────────────────────
   store.pm_profiles.push({ email: member.email, name: 'Lee', brokerage: 'Example Realty', license: '654321', status: 'approved' });
-  const listing = { city: 'Worcester', area: 'Main South', price: '750000', propType: 'Multifamily', notes: 'Six units.', mlsPinAck: 'filed' };
+  const listing = { city: 'Worcester', area: 'Main South', price: '750000', propType: 'Multifamily', notes: 'Six units.', mlsPinAck: 'coming_soon' };
 
   r = await call('post', '/api/pm/listing', listing, member);
   assert.strictEqual(r.body.error, 'seller_form_required', 'no form → cannot go live');

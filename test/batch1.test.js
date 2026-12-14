@@ -35,12 +35,12 @@ const admin = { email: 'owner@example.com', role: 'owner', status: 'approved' };
   assert.ok(r.body.ok && !(store.pm_saved_searches || []).some(s => s.id === everything.id));
 
   // ── a matching new deal alerts the saver, once ──────────────────────────
-  r = await call('post', '/api/pm/listing', { city: 'Worcester', area: 'Main South', address: '12 Example St, Worcester, MA', price: '750000', propType: 'Multifamily', notes: 'Six units.', mlsPinAck: 'filed', sellerForm: { name: 'signed.pdf', url: PDF } }, poster);
+  r = await call('post', '/api/pm/listing', { city: 'Worcester', area: 'Main South', address: '12 Example St, Worcester, MA', price: '750000', propType: 'Multifamily', notes: 'Six units.', mlsPinAck: 'coming_soon', sellerForm: { name: 'signed.pdf', url: PDF } }, poster);
   assert.ok(r.body.ok, JSON.stringify(r.body));
   const alerts = (store.pm_notifs || []).filter(n => n.to === saver.email && /saved search/.test(n.text));
   assert.strictEqual(alerts.length, 1, 'one saved-search alert for the matching deal');
   assert.ok(!(store.pm_notifs || []).some(n => n.to === poster.email && /saved search/.test(n.text)), 'no alert to the poster');
-  r = await call('post', '/api/pm/listing', { city: 'Newton', area: 'Newton Centre', address: '9 Other Rd, Newton, MA', price: '1295000', propType: 'Single-family', notes: 'House.', mlsPinAck: 'filed', sellerForm: { name: 'signed.pdf', url: PDF } }, poster);
+  r = await call('post', '/api/pm/listing', { city: 'Newton', area: 'Newton Centre', address: '9 Other Rd, Newton, MA', price: '1295000', propType: 'Single-family', notes: 'House.', mlsPinAck: 'coming_soon', sellerForm: { name: 'signed.pdf', url: PDF } }, poster);
   assert.ok(r.body.ok);
   assert.strictEqual((store.pm_notifs || []).filter(n => n.to === saver.email && /saved search/.test(n.text)).length, 1, 'a non-matching deal does not alert');
 
