@@ -346,7 +346,7 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif}
     <div><div class="wm">AXESS</div><div class="sub">A Real Estate Network</div></div>
   </div>
   <div class="sp"></div>
-  <div class="nlinks"><a href="#how">How it works</a><a href="/demo.html">Live demo</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a onclick="openContact()" style="cursor:pointer">Contact</a></div>
+  <div class="nlinks"><a href="#how">How it works</a><a href="/demo.html">Live demo</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="#contact" onclick="openContact();return false;">Contact</a></div>
   <button class="btn g" onclick="openSignin()">Sign in</button>
   <button class="btn p" onclick="openReq()"><span class="lbl-lg">Create account</span><span class="lbl-sm">Join</span></button>
 </div></div>
@@ -364,9 +364,9 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif}
 </header>
 
 <div class="wrap statwrap"><div class="stats" id="stats">
-  <div class="s"><div class="v mono" data-stat="liveDeals" data-fmt="int">—</div><div class="k">Live deals</div></div>
-  <div class="s"><div class="v mono a" data-stat="volume" data-fmt="money">—</div><div class="k">Deal volume on the board</div></div>
-  <div class="s"><div class="v mono a" data-stat="members" data-fmt="int">—</div><div class="k">Licensed members</div></div>
+  <div class="s"><div class="v">Pre-market</div><div class="k">Seller-directed deals</div></div>
+  <div class="s"><div class="v a">Licensed</div><div class="k">MA agents only · license checked</div></div>
+  <div class="s"><div class="v a">Direct</div><div class="k">Agent-to-agent messaging</div></div>
 </div></div>
 
 <div class="logos wrap">
@@ -415,11 +415,11 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif}
   <div class="center"><div class="kick">Membership</div><h2>Free while the network grows.</h2><p>Membership will move to $25/month — you’ll get advance notice by email before any charge.</p></div>
   <div class="plans">
     <div class="price">
-            <div class="top"><div class="lab" style="color:#9FBEEE">Membership</div><div class="amt" style="white-space:nowrap">Free<small style="margin-left:9px">for now</small></div></div>
+            <div class="top"><div class="lab" style="color:#9FBEEE">Membership</div><div class="amt" style="white-space:nowrap">Free <small style="margin-left:6px">for now</small></div></div>
       <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9FBEEE;margin:-6px 0 15px">Free while the network grows · then $25/mo · same price for every member</div>
       <ul>
         <li><b>✓</b> Browse the full deal feed with all numbers</li>
-        <li><b>✓</b> Post unlimited deals — free, forever</li>
+        <li><b>✓</b> Post unlimited deals — no per-deal fees</li>
         <li><b>✓</b> Request &amp; approve introductions</li>
         <li><b>✓</b> Post your clients' needs &amp; get matched</li>
         <li><b>✓</b> For licensed Massachusetts agents</li>
@@ -461,7 +461,7 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif}
     <svg class="ico" viewBox="0 0 100 100" style="width:28px;height:28px" aria-label="AXESS" fill="var(--ink)"><path d="M50 0 100 100H74L50 30 26 100H0Z"/><rect x="22.4" y="56.6" width="30.3" height="14.5"/></svg>
     <div><div class="wm">AXESS</div></div>
   </div>
-  <div class="links"><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a onclick="openContact()" style="cursor:pointer">Contact</a><a href="/membership">Membership criteria</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+  <div class="links"><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="#contact" onclick="openContact();return false;">Contact</a><a href="/membership">Membership criteria</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
   <div class="mono">© <span id="yr">2026</span> AXESS RE LLC. Not an MLS.</div>
   <script>try{document.getElementById('yr').textContent=new Date().getFullYear();}catch(e){}</script>
 </div></div>
@@ -496,7 +496,7 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif}
 <div class="rbg" id="contactBg" onclick="if(event.target===this)closeContact()">
   <div class="rmodal" style="position:relative;max-width:500px">
     <button class="rx" onclick="closeContact()" aria-label="Close">×</button>
-    <div class="rhead"><h3>Contact us</h3><p>Questions, issues, or just want to learn more? Send us a note and we'll get back to you by email.</p></div>
+    <div class="rhead"><h3>Contact us</h3><p>Questions, issues, or just want to learn more? Send us a note and we'll get back to you by email — or write to <a href="mailto:info@axessre.com" style="color:inherit;font-weight:600">info@axessre.com</a>.</p></div>
     <div class="rbody" id="contactBody">
       <div class="rgrid">
         <div class="rf"><label for="cName">Your name <span class="req">*</span></label><input id="cName" autocomplete="name"></div>
@@ -618,9 +618,15 @@ fetch('/api/pm/teaser',{cache:'no-store'}).then(function(r){return r.json();}).t
       el.textContent=(fmt==='money'?fmtMoney(val):fmtInt(val)); if(p<1){requestAnimationFrame(step);} else {el.textContent=(fmt==='money'?fmtMoney(to):fmtInt(to));} }
     requestAnimationFrame(step);
   }
+  // Live counters only once the board has real depth (10+ live deals). Until
+  // then the strip shows what AXESS is, not a row of small numbers.
+  var STAT_MIN=10,COUNTERS=false;
   function paint(s){
-    // Brand-new empty network: leave the elegant dashes rather than a wall of zeros.
-    if(!s.liveDeals && !s.members && !s.dealsPosted) return;
+    if(!COUNTERS){
+      if(Number(s.liveDeals||0)<STAT_MIN) return;
+      document.getElementById('stats').innerHTML='<div class="s"><div class="v mono" data-stat="liveDeals" data-fmt="int">—</div><div class="k">Live deals</div></div><div class="s"><div class="v mono a" data-stat="volume" data-fmt="money">—</div><div class="k">Deal volume on the board</div></div><div class="s"><div class="v mono a" data-stat="members" data-fmt="int">—</div><div class="k">Licensed members</div></div>';
+      COUNTERS=true;
+    }
     document.querySelectorAll('#stats [data-stat]').forEach(function(el){
       var key=el.getAttribute('data-stat'),fmt=el.getAttribute('data-fmt');
       var to=Number(s[key]||0);

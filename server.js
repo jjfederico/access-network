@@ -163,6 +163,10 @@ const lc = _lc;
 const pmEmail = u => _lc((u && u.email) || '');
 function pmId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 const PM_KEYS = { listings: 'pm_listings', intros: 'pm_intros', buyboxes: 'pm_buyboxes' };
+// Private saved searches (filters + alerts). Separate from client needs, which
+// other members can see — saving a search never touches a member's client need.
+const PM_SAVED = 'pm_saved_searches';
+const PM_SAVED_MAX = 10;
 // How long a listing stays live before it must be renewed (posting or renewing).
 const LISTING_DAYS = parseInt(process.env.PM_LISTING_DAYS || '', 10) || 90;
 
@@ -624,8 +628,22 @@ async function pmAlertNewDeal(rec) {
       ns.push({ id: pmId('N'), to: _lc(bx.owner), type: 'match', text: txt, listingId: rec.id, at: now, read: false });
       if (pmWantsEmail(prof, 'deals')) hits.push({ to: _lc(bx.owner), txt });
     });
+    // Saved searches: private and explicit, so they alert even outside the
+    // member's focus. One alert per member per deal; never for 'matched only'.
+    const already = new Set(hits.map(h => h.to).concat(ns.filter(n => n && n.listingId === rec.id && n.type === 'match').map(n => n.to)));
+    const searches = (rec.dist || 'broad') === 'matched' ? [] : await pmLoad(PM_SAVED);
+    const sHits = [];
+    searches.forEach(sv => {
+      const to = _lc(sv && sv.owner);
+      if (!to || to === _lc(rec.owner) || already.has(to) || !pmSavedMatch(rec, sv)) return;
+      already.add(to);
+      const txt = 'New deal for your saved search “' + String(sv.name || 'Saved search').slice(0, 60) + '” — ' + (rec.propType || 'deal') + ' in ' + (rec.area || rec.city || 'Massachusetts') + (rec.price ? (' · ' + pmMoneyShort(rec.price)) : '');
+      ns.push({ id: pmId('N'), to, type: 'match', text: txt, listingId: rec.id, at: now, read: false });
+      if (pmWantsEmail(profOf[to] || {}, 'deals')) sHits.push({ to, txt });
+    });
     await pmSave('pm_notifs', pmCapNotifs(ns));
     for (const h of hits) await pmSendEmail(h.to, 'AXESS · new deal matches your buy box', h.txt + '\n\nOpen AXESS to view the deal and message the listing agent.');
+    for (const h of sHits) await pmSendEmail(h.to, 'AXESS · new deal for your saved search', h.txt + '\n\nOpen AXESS to view the deal and message the listing agent.');
   } catch (e) { /* best-effort */ }
 }
 
@@ -1190,6 +1208,58 @@ app.post('/api/pm/buybox/delete', ensureAuth, pmGate, async (req, res) => {
     res.json({ ok: true, removed });
   } catch (e) { pmFail(res, e); }
 });
+// ── Saved searches (private to the member) ──────────────────────────────────
+function pmSavedClean(f) {
+  f = f || {};
+  const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const N = v => { const n = pmNum(v); return n > 0 ? String(n) : ''; };
+  return {
+    cat: ['residential', 'commercial', 'lease', 'all'].indexOf(f.cat) >= 0 ? f.cat : 'all',
+    region: S(f.region, 40), markets: S(f.markets, 200),
+    types: Array.isArray(f.types) ? f.types.slice(0, 12).map(t => S(t, 60)).filter(Boolean) : [],
+    minPrice: N(f.minPrice), maxPrice: N(f.maxPrice), minCap: N(f.minCap), minUnits: N(f.minUnits), maxUnits: N(f.maxUnits),
+    dist: Array.isArray(f.dist) ? f.dist.filter(d => ['broad', 'private', 'matched'].indexOf(d) >= 0) : [],
+    shownOnly: f.shownOnly === true, q: S(f.q, 80)
+  };
+}
+function pmSavedMatch(l, sv) {
+  const f = (sv && sv.filters) || {};
+  const box = { markets: f.markets, propType: (f.types || []).join(', '), minPrice: f.minPrice, maxPrice: f.maxPrice, minUnits: f.minUnits, maxUnits: f.maxUnits, minCap: f.minCap };
+  if (!pmMatch(l, box)) return false;
+  if (f.dist && f.dist.length && f.dist.indexOf(l.dist || 'broad') < 0) return false;
+  if (f.shownOnly && l.hideAddress) return false;
+  if (f.q) { const hay = [l.propType, l.area, l.city, l.notes, l.title].join(' ').toLowerCase(); if (hay.indexOf(f.q.toLowerCase()) < 0) return false; }
+  return true;
+}
+app.get('/api/pm/saved-searches', ensureAuth, pmGate, async (req, res) => {
+  try {
+    const me = pmEmail(req.user);
+    const list = (await pmLoad(PM_SAVED)).filter(x => x && _lc(x.owner) === me).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    res.json({ ok: true, searches: list.map(x => ({ id: x.id, name: x.name, filters: x.filters, createdAt: x.createdAt })) });
+  } catch (e) { pmFail(res, e); }
+});
+app.post('/api/pm/saved-search', ensureAuth, pmGate, async (req, res) => {
+  const b = req.body || {};
+  try {
+    const me = pmEmail(req.user);
+    const filters = pmSavedClean(b.filters);
+    const name = String(b.name || '').trim().slice(0, 60) || 'My search';
+    const out = await pmMutate(PM_SAVED, arr => {
+      if (arr.filter(x => x && _lc(x.owner) === me).length >= PM_SAVED_MAX) return { save: false, result: { err: 'too_many' } };
+      const row = { id: pmId('S'), owner: me, name, filters, createdAt: new Date().toISOString(), is_demo: demo.active() || undefined };
+      arr.push(row); return { save: arr, result: { row } };
+    });
+    if (out && out.err) return res.status(400).json({ ok: false, error: 'too_many', message: 'You can keep up to ' + PM_SAVED_MAX + ' saved searches. Delete one to save another.' });
+    res.json({ ok: true, search: { id: out.row.id, name: out.row.name, filters: out.row.filters, createdAt: out.row.createdAt } });
+  } catch (e) { pmFail(res, e); }
+});
+app.post('/api/pm/saved-search/delete', ensureAuth, pmGate, async (req, res) => {
+  try {
+    const me = pmEmail(req.user), id = String((req.body || {}).id || '');
+    const removed = await pmMutate(PM_SAVED, arr => { const keep = arr.filter(x => !(x && x.id === id && _lc(x.owner) === me)); return { save: keep.length !== arr.length ? keep : false, result: arr.length - keep.length }; });
+    res.json({ ok: true, removed });
+  } catch (e) { pmFail(res, e); }
+});
 app.post('/api/pm/buybox', ensureAuth, pmGate, async (req, res) => {
   const b = req.body || {};
   const S = (v, n) => String(v == null ? '' : v).slice(0, n || 120);
@@ -1253,7 +1323,9 @@ app.get('/api/pm/needs', ensureAuth, pmGate, async (req, res) => {
     const [boxes, profs] = await Promise.all([pmLoad(PM_KEYS.buyboxes), pmLoad('pm_profiles')]);
     const me = pmEmail(req.user);
     const pby = {}; profs.forEach(p => { if (p && p.email) pby[_lc(p.email)] = p; });
-    const needs = boxes.filter(Boolean).map(bx => {
+    // A test account's need never shows to other members (its owner still sees it).
+    const hidden = bx => { const p = pby[_lc(bx.owner)]; return _lc(bx.owner) !== me && (bx.isTest || (p && (p.testAccount || p.sample || p.is_demo))); };
+    const needs = boxes.filter(bx => bx && !hidden(bx)).map(bx => {
       const band = compliance.priceBandById(bx.priceBand);
       return {
         tok: pmNeedTok(bx.owner), mine: _lc(bx.owner) === me,
@@ -1673,9 +1745,28 @@ app.get('/api/pm/admin/members', ensureAuth, pmGate, async (req, res) => {
     const [profs, listings] = await Promise.all([pmLoad('pm_profiles'), pmLoad(PM_KEYS.listings)]);
     const counts = {}; listings.forEach(l => { if (l) counts[_lc(l.owner)] = (counts[_lc(l.owner)] || 0) + 1; });
     const members = profs.filter(Boolean).map(p => ({ email: p.email, name: p.name || '', license: p.license || '', brokerage: p.brokerage || '', phone: p.phone || '', markets: p.markets || '', state: p.state || 'MA', status: p.status || 'pending', denialCause: p.denialCause || '', testAccount: !!p.testAccount, verified: !!p.verified, pof: (p.pof && p.pof.status) || 'none', pofAmount: (p.pof && p.pof.amount) || '', pofDoc: (p.pof && p.pof.doc) || '', attested: !!(p.attestation && p.attestation.accepted), attestedAt: (p.attestation && p.attestation.at) || '', deactivated: !!p.deactivated, deactivatedAt: p.deactivatedAt || '', marketingOptIn: p.marketingOptIn !== false, marketingConsentAt: p.marketingConsentAt || '', createdAt: p.createdAt || '', deals: counts[_lc(p.email)] || 0 })).sort((a, b) => (a.deactivated ? 1 : 0) - (b.deactivated ? 1 : 0) || (a.status === 'pending' ? -1 : 1) - (b.status === 'pending' ? -1 : 1) || String(b.createdAt).localeCompare(String(a.createdAt)));
-    res.json({ ok: true, members, pending: members.filter(m => m.status === 'pending').length, unchecked: pmUncheckedMembers(profs).length, pofPending: members.filter(m => m.pof === 'pending').length });
+    res.json({ ok: true, members, pending: members.filter(m => m.status === 'pending').length, unchecked: pmUncheckedMembers(profs).length, pofPending: members.filter(m => m.pof === 'pending').length, suspects: pmSuspectAccounts(profs) });
   } catch (e) { pmFail(res, e); }
 });
+// Dry-run report: accounts that look like test data or duplicates. Read-only —
+// the owner decides (Mark as test account hides them; nothing is deleted).
+function pmSuspectAccounts(profs) {
+  const live = profs.filter(p => p && p.email && !p.sample && !p.is_demo && !p.testAccount);
+  const out = [];
+  const byName = {};
+  live.forEach(p => { const k = String(p.name || '').toLowerCase().replace(/[^a-z]/g, ''); if (k) (byName[k] = byName[k] || []).push(p); });
+  live.forEach(p => {
+    const why = [];
+    const lic = String(p.license || '').replace(/\s/g, ''), ph = String(p.phone || '').replace(/\D/g, '');
+    if (lic && /^0+$/.test(lic)) why.push('license is all zeros');
+    if (ph && /^0+$/.test(ph)) why.push('phone is all zeros');
+    if (/\btest\b/i.test([p.name, p.brokerage, p.email].join(' '))) why.push('“test” in name, brokerage or email');
+    const k = String(p.name || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (k && byName[k] && byName[k].length > 1) why.push('same name as ' + byName[k].filter(x => x !== p).map(x => x.email).join(', '));
+    if (why.length) out.push({ email: p.email, name: p.name || '', why });
+  });
+  return out;
+}
 // Owner-only marketing/CRM export — the full member list as a downloadable CSV,
 // with a clear Opted-in column so blasts can be filtered to consenting agents only.
 app.get('/api/pm/admin/export.csv', ensureAuth, pmGate, async (req, res) => {
