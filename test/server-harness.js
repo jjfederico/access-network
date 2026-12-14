@@ -37,7 +37,7 @@ const dbStub = {
   ensureSchema: async () => true,
   pmLoad: async k => { k = demo.scopedKey(k); return storeMerge.track(k, clone(store[k] || [])); },
   pmSave: async (k, v) => { k = demo.scopedKey(k); store[k] = clone(storeMerge.merge(k, v, store[k] || [])); return true; },
-  pmMutate: async (k, fn) => { k = demo.scopedKey(k); const cur = clone(store[k] || []); const out = (await fn(cur)) || {}; store[k] = clone(out.save !== undefined ? out.save : cur); return out.result; },
+  pmMutate: async (k, fn) => { k = demo.scopedKey(k); const cur = clone(store[k] || []); const out = (await fn(cur)) || {}; if (out.save === false || out.save === null) return out.result; store[k] = clone(Array.isArray(out.save) ? out.save : cur); return out.result; },
   importAll: async () => { throw new Error('import must not run in tests'); },
   health: async () => ({ ok: true })
 };

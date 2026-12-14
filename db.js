@@ -93,8 +93,11 @@ async function pmMutate(key, fn) {
     const r = await client.query('SELECT v FROM pm_store WHERE k=$1 FOR UPDATE', [String(key)]);
     const cur = Array.isArray(r.rows[0] && r.rows[0].v) ? r.rows[0].v : [];
     const out = (await fn(cur)) || {};
-    const save = out.save !== undefined ? out.save : cur;
-    await client.query('UPDATE pm_store SET v=$2::jsonb, updated_at=now() WHERE k=$1', [String(key), JSON.stringify(Array.isArray(save) ? save : [])]);
+    // save: false / null means "no change" — never overwrite the list. (Anything
+    // else that isn't an array is a caller bug; keep the current list, don't wipe it.)
+    if (out.save === false || out.save === null) { await client.query('COMMIT'); return out.result; }
+    const save = Array.isArray(out.save) ? out.save : cur;
+    await client.query('UPDATE pm_store SET v=$2::jsonb, updated_at=now() WHERE k=$1', [String(key), JSON.stringify(save)]);
     await client.query('COMMIT');
     return out.result;
   } catch (e) {
