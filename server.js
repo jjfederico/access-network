@@ -1912,7 +1912,7 @@ app.get('/api/pm/admin/members', ensureAuth, pmGate, async (req, res) => {
     const [profs, listings] = await Promise.all([pmLoad('pm_profiles'), pmLoad(PM_KEYS.listings)]);
     const counts = {}; listings.forEach(l => { if (l) counts[_lc(l.owner)] = (counts[_lc(l.owner)] || 0) + 1; });
     const members = profs.filter(Boolean).map(p => ({ email: p.email, name: p.name || '', license: p.license || '', brokerage: p.brokerage || '', phone: p.phone || '', markets: p.markets || '', state: p.state || 'MA', status: p.status || 'pending', denialCause: p.denialCause || '', testAccount: !!p.testAccount, verified: !!p.verified, pof: (p.pof && p.pof.status) || 'none', pofAmount: (p.pof && p.pof.amount) || '', pofDoc: (p.pof && p.pof.doc) || '', attested: !!(p.attestation && p.attestation.accepted), attestedAt: (p.attestation && p.attestation.at) || '', deactivated: !!p.deactivated, deactivatedAt: p.deactivatedAt || '', marketingOptIn: p.marketingOptIn !== false, marketingConsentAt: p.marketingConsentAt || '', createdAt: p.createdAt || '', deals: counts[_lc(p.email)] || 0 })).sort((a, b) => (a.deactivated ? 1 : 0) - (b.deactivated ? 1 : 0) || (a.status === 'pending' ? -1 : 1) - (b.status === 'pending' ? -1 : 1) || String(b.createdAt).localeCompare(String(a.createdAt)));
-    res.json({ ok: true, members, pending: members.filter(m => m.status === 'pending').length, unchecked: pmUncheckedMembers(profs).length, pofPending: members.filter(m => m.pof === 'pending').length, suspects: pmSuspectAccounts(profs) });
+    res.json({ ok: true, members, pending: members.filter(m => m.status === 'pending').length, unchecked: pmUncheckedMembers(profs).length, pofPending: members.filter(m => m.pof === 'pending').length, suspects: pmSuspectAccounts(profs), licenseReminderPaused: !!(await pmSettings()).licenseReminderPaused });
   } catch (e) { pmFail(res, e); }
 });
 // Dry-run report: accounts that look like test data or duplicates. Read-only —
@@ -3252,6 +3252,8 @@ function pmUncheckedMembers(profs) {
 }
 async function pmLicenseReminder(force) {
   const s = await pmSettings();
+  // The owner can pause this daily email from Admin → Members (nothing else changes).
+  if (s.licenseReminderPaused) return { ok: true, skipped: true, paused: true };
   if (!force && s.lastLicenseReminderAt && Date.now() - new Date(s.lastLicenseReminderAt).getTime() < 20 * 3600 * 1000) return { ok: true, skipped: true };
   const list = pmUncheckedMembers(await pmLoad('pm_profiles'));
   if (list.length && ADMIN) {
@@ -3264,6 +3266,15 @@ async function pmLicenseReminder(force) {
 setTimeout(() => { pmLicenseReminder(false).catch(() => {}); }, 5 * 60 * 1000);
 setInterval(() => { pmLicenseReminder(false).catch(() => {}); }, 3600 * 1000);
 
+// Owner pauses / resumes the daily "licenses to check" email.
+app.post('/api/pm/admin/license-reminder', ensureAuth, pmGate, async (req, res) => {
+  if (!pmIsAdmin(req)) return res.status(403).json({ ok: false, error: 'forbidden' });
+  try {
+    const s = await pmSettings(); s.licenseReminderPaused = (req.body || {}).paused === true; s.licenseReminderPausedAt = s.licenseReminderPaused ? new Date().toISOString() : '';
+    await pmSaveSettings(s);
+    res.json({ ok: true, paused: s.licenseReminderPaused });
+  } catch (e) { pmFail(res, e); }
+});
 // Owner marks/unmarks a test account (e.g. a second email used for walk-throughs):
 // it keeps working, but never counts as a member anywhere.
 app.post('/api/pm/admin/test-account', ensureAuth, pmGate, async (req, res) => {

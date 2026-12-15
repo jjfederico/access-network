@@ -69,6 +69,19 @@ const admin = { email: 'owner@example.com', role: 'owner', status: 'approved' };
   r = await call('get', '/api/pm/admin/members', {}, saver);
   assert.ok(r.status === 403 || !r.body.suspects, 'members never see the report');
 
+  // ── daily license email can be paused (and resumed) by the owner only ─────
+  const { sent } = require('./server-harness');
+  assert.strictEqual((await call('post', '/api/pm/admin/license-reminder', { paused: true }, saver)).status, 403);
+  r = await call('post', '/api/pm/admin/license-reminder', { paused: true }, admin);
+  assert.ok(r.body.ok && r.body.paused === true);
+  assert.strictEqual((await call('get', '/api/pm/admin/members', {}, admin)).body.licenseReminderPaused, true);
+  sent.length = 0;
+  r = await call('all', '/api/pm/cron', {}, admin);
+  assert.ok(r.body.licenseReminder && r.body.licenseReminder.paused === true, JSON.stringify(r.body.licenseReminder));
+  assert.ok(!sent.some(e => /license/i.test(e.subject) && /to check/.test(e.subject)), 'no license email while paused');
+  r = await call('post', '/api/pm/admin/license-reminder', { paused: false }, admin);
+  assert.ok(r.body.ok && r.body.paused === false);
+
   // ── homepage copy ────────────────────────────────────────────────────────
   const fs = require('fs'), path = require('path');
   const idx = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
